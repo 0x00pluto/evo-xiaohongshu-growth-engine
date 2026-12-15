@@ -417,6 +417,12 @@ module.exports = {
       reviewRiskWithAi(payload) {
         return runner.reviewRiskWithAi(asObject(payload));
       },
+      /**
+       * @param {unknown} payload
+       */
+      publishNote(payload) {
+        return runner.publishNote(asObject(payload));
+      },
       startNew() {
         return runner.startNew();
       },

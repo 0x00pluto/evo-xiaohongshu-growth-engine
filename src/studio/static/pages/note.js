@@ -60,6 +60,15 @@ function notePage() {
     picks: { cover: { materialIds: [], overrides: {} }, gallery: [] },
 
     hostReady: window.studioHost.ready,
+    publishOpen: false,
+    publishBusy: false,
+    publishUrl: '',
+    publishExpiresAt: '',
+    publishQr: '',
+    publishError: '',
+    publishNowMs: 0,
+    publishRegenOnExpire: false,
+    publishSawLiveCountdown: false,
     get sampleLength() {
       return Array.from(String(this.sampleBody || '').trim()).length;
     },

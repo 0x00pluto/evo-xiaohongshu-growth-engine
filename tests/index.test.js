@@ -35,6 +35,7 @@ test('桥把 onePost 的方法登记到宿主', () => {
     'revealImage', 'revealPost', 'addUploadRef', 'updateUploadRefUsage', 'deleteUploadRef', 'setSlotPick',
     'previewUploadRef', 'previewLibraryUploadRef', 'draftUploadRefUsage', 'saveUploadRefToLibrary',
     'pickLibraryUploadRef', 'deleteLibraryUploadRef',
+    'publishNote',
   ]) {
     assert.equal(typeof service.methods[method], 'function');
   }

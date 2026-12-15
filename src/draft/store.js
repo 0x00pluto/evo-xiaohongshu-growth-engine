@@ -61,6 +61,7 @@ const STATUSES = new Set(['空', '生成中', '成功', '失败', '作废']);
  *   job: { running: boolean; step: string; error: string };
  *   aspectRatioLocked: string;
  *   risk: RiskState;
+ *   publishFill: PublishFillState;
  * }} DraftState
  * @typedef {{
  *   fingerprint: string;
@@ -84,6 +85,11 @@ const STATUSES = new Set(['空', '生成中', '成功', '失败', '作废']);
  *   check: RiskCheckState;
  *   ai: RiskAiState;
  * }} RiskState
+ * @typedef {{
+ *   contentHash: string;
+ *   url: string;
+ *   expiresAt: string;
+ * }} PublishFillState
  * @typedef {{
  *   exists: () => boolean;
  *   file: string;
@@ -184,6 +190,18 @@ function emptyState() {
     job: { running: false, step: '', error: '' },
     aspectRatioLocked: '',
     risk: emptyRisk(),
+    publishFill: emptyPublishFill(),
+  };
+}
+
+/**
+ * @returns {PublishFillState}
+ */
+function emptyPublishFill() {
+  return {
+    contentHash: '',
+    url: '',
+    expiresAt: '',
   };
 }
 
@@ -528,7 +546,23 @@ function normalize(raw, promptsDir, userAlbumsDir) {
     error: typeof job.error === 'string' ? job.error : '',
   };
   base.risk = normalizeRisk(source.risk);
+  base.publishFill = normalizePublishFill(source.publishFill);
   return base;
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {PublishFillState}
+ */
+function normalizePublishFill(raw) {
+  const empty = emptyPublishFill();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return empty;
+  const bag = /** @type {Record<string, unknown>} */ (raw);
+  return {
+    contentHash: typeof bag.contentHash === 'string' ? bag.contentHash : '',
+    url: typeof bag.url === 'string' ? bag.url : '',
+    expiresAt: typeof bag.expiresAt === 'string' ? bag.expiresAt : '',
+  };
 }
 
 /**
@@ -620,6 +654,7 @@ function createStore(latestDir, options) {
 
 module.exports = {
   createStore,
+  emptyPublishFill,
   emptyRisk,
   emptyRiskAi,
   emptyRiskCheck,
@@ -627,5 +662,6 @@ module.exports = {
   galleryFile,
   nextImageFile,
   normalize,
+  normalizePublishFill,
   normalizeRisk,
 };

@@ -528,6 +528,7 @@ function attachDraftImages(ctx) {
       postText: formatPost(draft),
       createdAt: meta && meta.createdAt ? meta.createdAt : '',
       images,
+      imagesComplete: postsModule.arePublishImagesComplete(postDir, state),
     };
   }
 

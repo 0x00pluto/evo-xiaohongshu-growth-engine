@@ -38,6 +38,8 @@ const libraryCopyModule = require('./runner/library-copy');
 const xhsNotesModule = require('./runner/xhs-notes');
 /** @type {typeof import('./runner/risk')} */
 const riskModule = require('./runner/risk');
+/** @type {typeof import('./runner/publish-note')} */
+const publishNoteModule = require('./runner/publish-note');
 
 const { createLlm } = llmModule;
 const { requireEntitlement: sdkRequireEntitlement } = dexBuddySdk;
@@ -57,6 +59,7 @@ const { attachUploadRefs } = uploadRefsModule;
 const { attachLibraryCopy } = libraryCopyModule;
 const { attachXhsNotes } = xhsNotesModule;
 const { attachRisk } = riskModule;
+const { attachPublishNote } = publishNoteModule;
 
 /**
  * @typedef {import('./runner/context').RunnerOptions} RunnerOptions
@@ -214,6 +217,7 @@ function createRunner(options) {
     ...attachLibraryCopy(ctx),
     ...attachXhsNotes(ctx),
     ...attachRisk(ctx),
+    ...attachPublishNote(ctx),
   };
 }
 

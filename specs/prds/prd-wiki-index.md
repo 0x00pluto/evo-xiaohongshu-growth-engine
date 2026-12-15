@@ -27,3 +27,4 @@
 | 00021 | `specs/prds/prd-00021-block-word-dismiss.md` | 不能发必须可替换（词库默认句 + 浮窗可改），去掉放弃；出厂补齐替换；飞书规则镜像进 docs 且不进插件包；工程 accepted |
 | 00022 | `specs/prds/prd-00022-note-preview-mode.md` | 写笔记预览须声明 previewMode；打开插件白屏同源；来源飞书 20261120_0027；工程 accepted |
 | 00023 | `specs/prds/prd-00023-xhs-empty-note-fetch.md` | 对标笔记取料用用户粘贴原串；缓存与入库仍按短 explore 链；来源飞书 20261118_0025；工程 accepted |
+| 00024 | `specs/prds/prd-00024-publish-note.md` | 成稿与以前的笔记加「发布笔记」；插件编排填入小红书；短链按哈希与两小时过期复用；工程 partial |

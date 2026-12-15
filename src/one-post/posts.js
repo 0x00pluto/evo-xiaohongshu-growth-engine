@@ -23,8 +23,37 @@ const ID_PATTERN = /^[0-9]{8}-[0-9]{6}(?:-[0-9]+)?$/;
  *   title: string;
  *   postText: string;
  *   hasCover: boolean;
+ *   imagesComplete: boolean;
  * }} ListedPost
  */
+
+/**
+ * 发布前图是否齐：封面 + galleryCount 张配图均须成功且文件在盘上。
+ * @param {string} postDir
+ * @param {{
+ *   galleryCount?: number;
+ *   images?: {
+ *     cover?: { path?: string; status?: string };
+ *     gallery?: Array<{ path?: string; status?: string }>;
+ *   };
+ * }} state
+ * @returns {boolean}
+ */
+function arePublishImagesComplete(postDir, state) {
+  const galleryCount = Number(state && state.galleryCount);
+  const expectedGallery = Number.isInteger(galleryCount) && galleryCount >= 0 ? galleryCount : 0;
+  const images = state && state.images ? state.images : null;
+  const cover = images && images.cover;
+  if (!cover || cover.status !== '成功' || !cover.path) return false;
+  if (!fs.existsSync(path.join(postDir, String(cover.path)))) return false;
+  const gallery = images && Array.isArray(images.gallery) ? images.gallery : [];
+  for (let index = 0; index < expectedGallery; index += 1) {
+    const slot = gallery[index];
+    if (!slot || slot.status !== '成功' || !slot.path) return false;
+    if (!fs.existsSync(path.join(postDir, String(slot.path)))) return false;
+  }
+  return true;
+}
 
 /**
  * @param {Date} date
@@ -203,6 +232,7 @@ function listPosts(postsDir, promptsDir, userAlbumsDir) {
       title: draftTitle || item.title || titleOf(state),
       postText: formatPost(state.draft),
       hasCover,
+      imagesComplete: arePublishImagesComplete(postDir, state),
     };
   });
   posts.sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)));
@@ -230,6 +260,7 @@ function indexEntry(postsDir, id) {
 
 module.exports = {
   allocatePost,
+  arePublishImagesComplete,
   hasPost,
   importLegacy,
   indexEntry,

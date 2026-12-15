@@ -34,6 +34,8 @@ test('本机服务的 loadLatest 在空目录返回空态', async () => {
     assert.equal(noteFile.status, 200);
     const noteHtml = await noteFile.text();
     assert.match(noteHtml, /复制这篇/);
+    assert.match(noteHtml, /发布笔记/);
+    assert.match(noteHtml, /publish-note-modal/);
     assert.match(noteHtml, /这张的画面内容/);
     assert.match(noteHtml, /产品资料/);
     assert.match(noteHtml, /对标文案/);

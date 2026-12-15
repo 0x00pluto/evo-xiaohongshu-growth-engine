@@ -8,6 +8,16 @@ function historyPage() {
     detailLoading: false,
     detail: null,
     slideIndex: 0,
+    publishOpen: false,
+    publishBusy: false,
+    publishUrl: '',
+    publishExpiresAt: '',
+    publishQr: '',
+    publishError: '',
+    publishTargetId: '',
+    publishNowMs: 0,
+    publishRegenOnExpire: false,
+    publishSawLiveCountdown: false,
 
     when(value) {
       const date = new Date(value);
@@ -115,6 +125,7 @@ function historyPage() {
         postText: result.postText || item.postText || '',
         createdAt: result.createdAt || item.createdAt || '',
         images: Array.isArray(result.images) ? result.images : [],
+        imagesComplete: Boolean(result.imagesComplete),
       };
       this.slideIndex = 0;
     },
@@ -166,6 +177,157 @@ function historyPage() {
     async onWriteNew() {
       if (!window.studioHost.go) return;
       await window.studioHost.go('note');
+    },
+    closePublishNote() {
+      this.stopPublishExpiryTick();
+      this.publishOpen = false;
+      this.publishTargetId = '';
+      this.publishRegenOnExpire = false;
+      this.publishSawLiveCountdown = false;
+    },
+    stopPublishExpiryTick() {
+      if (this._publishExpiryTimer) {
+        clearInterval(this._publishExpiryTimer);
+        this._publishExpiryTimer = null;
+      }
+    },
+    startPublishExpiryTick() {
+      this.stopPublishExpiryTick();
+      this.publishSawLiveCountdown = false;
+      this.publishNowMs = Date.now();
+      this._publishExpiryTimer = setInterval(() => {
+        this.publishNowMs = Date.now();
+        const rem = this.publishRemainingSeconds();
+        if (rem > 0) this.publishSawLiveCountdown = true;
+        if (
+          rem <= 0
+          && this.publishSawLiveCountdown
+          && this.publishOpen
+          && !this.publishBusy
+          && this.publishQr
+          && !this.publishError
+          && !this.publishRegenOnExpire
+        ) {
+          this.publishRegenOnExpire = true;
+          this.retryPublishNote();
+        }
+      }, 1000);
+    },
+    publishRemainingSeconds() {
+      const raw = String(this.publishExpiresAt || '').trim();
+      if (!raw) return 0;
+      const exp = Date.parse(raw);
+      if (!Number.isFinite(exp)) return 0;
+      const now = this.publishNowMs || Date.now();
+      return Math.max(0, Math.floor((exp - now) / 1000));
+    },
+    publishRemainingLabel() {
+      const total = this.publishRemainingSeconds();
+      const hours = Math.floor(total / 3600);
+      const minutes = Math.floor((total % 3600) / 60);
+      const seconds = total % 60;
+      const pad = (part) => String(part).padStart(2, '0');
+      return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+    },
+    publishTokenLabel() {
+      const url = String(this.publishUrl || '').trim();
+      if (!url) return '';
+      const marker = '/fill/';
+      const at = url.lastIndexOf(marker);
+      if (at >= 0) {
+        const token = url.slice(at + marker.length).split(/[?#]/)[0];
+        if (token) return token;
+      }
+      try {
+        const path = new URL(url).pathname;
+        const parts = path.split('/').filter(Boolean);
+        return parts[parts.length - 1] || url;
+      } catch {
+        return url;
+      }
+    },
+    publishExpiresLabel() {
+      const raw = String(this.publishExpiresAt || '').trim();
+      if (!raw) return '';
+      const date = new Date(raw);
+      if (Number.isNaN(date.getTime())) return raw;
+      const pad = (part) => String(part).padStart(2, '0');
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    },
+    resolvePublishTarget(source) {
+      if (source && typeof source === 'object' && source.id) return source;
+      if (this.detail && this.detail.id) return this.detail;
+      return null;
+    },
+    async openPublishNote(source) {
+      if (!this.hostReady) return;
+      const target = this.resolvePublishTarget(source);
+      if (!target || !target.id) return;
+      this.stopPublishExpiryTick();
+      this.publishTargetId = target.id;
+      this.publishOpen = true;
+      this.publishUrl = '';
+      this.publishExpiresAt = '';
+      this.publishQr = '';
+      this.publishError = '';
+      this.publishSawLiveCountdown = false;
+      const completeFromList = this.posts.find((item) => item && item.id === target.id);
+      const imagesComplete = Object.prototype.hasOwnProperty.call(target, 'imagesComplete')
+        ? Boolean(target.imagesComplete)
+        : (completeFromList ? Boolean(completeFromList.imagesComplete) : true);
+      if (!imagesComplete) {
+        this.publishBusy = false;
+        this.publishRegenOnExpire = false;
+        this.publishError = '把每一张图片都补全';
+        return;
+      }
+      this.publishBusy = true;
+      try {
+        const result = await window.studioHost.call('publishNote', { id: target.id });
+        if (!result || result.ok === false) {
+          if (result && result.silenced) {
+            this.publishError = '没发出去';
+          } else {
+            this.publishError = (result && result.message) || '这次没做成，请再点发布';
+          }
+          return;
+        }
+        this.publishUrl = result.url || '';
+        this.publishExpiresAt = result.expiresAt || '';
+        this.publishQr = result.qrDataUrl || '';
+        if (!this.publishQr && this.publishUrl) {
+          this.publishError = '链接有了，但二维码没做成';
+        } else if (this.publishQr && this.publishExpiresAt) {
+          this.startPublishExpiryTick();
+        }
+      } catch (err) {
+        this.publishError = err && err.message ? err.message : '这次没做成，请再点发布';
+      } finally {
+        this.publishBusy = false;
+        this.publishRegenOnExpire = false;
+      }
+    },
+    async retryPublishNote() {
+      const id = this.publishTargetId
+        || (this.detail && this.detail.id)
+        || '';
+      if (!id) return;
+      if (this.detail && this.detail.id === id) {
+        await this.openPublishNote(this.detail);
+        return;
+      }
+      const fromList = this.posts.find((item) => item && item.id === id);
+      await this.openPublishNote(fromList || { id });
+    },
+    async copyPublishUrl() {
+      const url = String(this.publishUrl || '').trim();
+      if (!url) return;
+      try {
+        await navigator.clipboard.writeText(url);
+        this.showToast('链接已复制', { type: 'success' });
+      } catch (err) {
+        this.showToast('没有复制成功');
+      }
     },
   };
 }

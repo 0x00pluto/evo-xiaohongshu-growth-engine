@@ -81,6 +81,7 @@ const METHODS = new Set([
   'addPersonalRiskWords',
   'deletePersonalRiskWord',
   'reviewRiskWithAi',
+  'publishNote',
 ]);
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 
