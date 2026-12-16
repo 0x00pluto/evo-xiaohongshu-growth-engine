@@ -43,6 +43,7 @@ const path = require('node:path');
  *   libraryName: string;
  *   severity: RiskSeverity;
  *   replacement?: string;
+ *   reason?: string;
  * }} RiskHit
  */
 
@@ -70,6 +71,34 @@ const FIELD_LABELS = Object.freeze({
   topics: '话题',
   paste: '这段文字',
 });
+
+/** 同窗组合 · 福利钩子（闭集 C，不单独入库） */
+const COMBO_PROMO = Object.freeze([
+  '优惠码',
+  '邀请码',
+  '限时免费',
+  '免费体验',
+  '新用户领积分',
+  '优惠券',
+  '领券',
+  '满减',
+]);
+
+/** 同窗组合 · 催促行动（闭集 C，不单独入库） */
+const COMBO_CTA = Object.freeze([
+  '快去试试',
+  '填邀请码',
+  '去官网注册',
+  '点击链接',
+  '评论区领',
+  '私信领',
+  '扫码下载',
+]);
+
+const COMBO_NEGATIONS = Object.freeze(['不要', '别', '不是', '没有', '禁止']);
+
+const COMBO_REASON = '福利和催促一起出现';
+const COMBO_REPLACEMENT = '去掉福利钩子与催促行动的组合，改成客观分享或站内承接';
 
 /**
  * @returns {string}
@@ -249,6 +278,125 @@ function matchField(text, words, libraries, fieldId) {
 }
 
 /**
+ * @param {string} source
+ * @param {number} start
+ * @returns {boolean}
+ */
+function hasLeadingNegation(source, start) {
+  const before = String(source || '').slice(0, Math.max(0, start));
+  for (const neg of COMBO_NEGATIONS) {
+    if (!neg) continue;
+    if (before.endsWith(neg)) return true;
+  }
+  return false;
+}
+
+/**
+ * @typedef {{
+ *   fieldId: string;
+ *   start: number;
+ *   end: number;
+ *   text: string;
+ * }} ComboSpan
+ */
+
+/**
+ * @param {RiskField[]} fields
+ * @param {readonly string[]} needles
+ * @returns {ComboSpan[]}
+ */
+function findComboSpans(fields, needles) {
+  /** @type {ComboSpan[]} */
+  const spans = [];
+  const sorted = needles.slice().sort((a, b) => Array.from(b).length - Array.from(a).length);
+  for (const field of fields) {
+    const fieldId = typeof field.id === 'string' ? field.id.trim() : '';
+    if (!fieldId) continue;
+    const source = String(field.text || '');
+    if (!source) continue;
+    for (const needle of sorted) {
+      if (!needle) continue;
+      let from = 0;
+      while (from < source.length) {
+        const start = source.indexOf(needle, from);
+        if (start < 0) break;
+        const end = start + needle.length;
+        from = start + 1;
+        if (hasLeadingNegation(source, start)) continue;
+        spans.push({ fieldId, start, end, text: needle });
+      }
+    }
+  }
+  return spans;
+}
+
+/**
+ * @param {RiskHit[]} hits
+ * @param {string} fieldId
+ * @param {number} start
+ * @param {number} end
+ * @returns {boolean}
+ */
+function spanOverlapsHits(hits, fieldId, start, end) {
+  for (const hit of hits) {
+    if (hit.fieldId !== fieldId) continue;
+    if (start < hit.end && end > hit.start) return true;
+  }
+  return false;
+}
+
+/**
+ * @param {RiskField[]} fields
+ * @param {RiskHit[]} existingHits
+ * @param {RiskLibraryMeta[]} libraries
+ * @returns {RiskHit | null}
+ */
+function matchComboWindow(fields, existingHits, libraries) {
+  const hasPaste = fields.some((field) => field.id === 'paste');
+  /** @type {RiskField[]} */
+  const windowFields = hasPaste
+    ? fields.filter((field) => field.id === 'paste')
+    : fields.filter((field) => field.id === 'title' || field.id === 'body' || field.id === 'topics');
+  if (!windowFields.length) return null;
+
+  const promo = findComboSpans(windowFields, COMBO_PROMO);
+  const cta = findComboSpans(windowFields, COMBO_CTA);
+  if (!promo.length || !cta.length) return null;
+
+  /** @type {ComboSpan | null} */
+  let pick = null;
+  for (const span of cta) {
+    if (!spanOverlapsHits(existingHits, span.fieldId, span.start, span.end)) {
+      pick = span;
+      break;
+    }
+  }
+  if (!pick) {
+    for (const span of promo) {
+      if (!spanOverlapsHits(existingHits, span.fieldId, span.start, span.end)) {
+        pick = span;
+        break;
+      }
+    }
+  }
+  if (!pick) return null;
+
+  return {
+    id: `${pick.fieldId}:${pick.start}:${pick.end}:combo`,
+    fieldId: pick.fieldId,
+    fieldLabel: fieldLabel(pick.fieldId),
+    start: pick.start,
+    end: pick.end,
+    text: pick.text,
+    libraryId: 'offsite_traffic',
+    libraryName: libraryName('offsite_traffic', libraries),
+    severity: '要改口',
+    replacement: COMBO_REPLACEMENT,
+    reason: COMBO_REASON,
+  };
+}
+
+/**
  * @param {{
  *   fields: RiskField[];
  *   libraryIds: string[];
@@ -324,6 +472,16 @@ function checkRiskText(input) {
     hits.push(...matchField(String(field.text || ''), pool, libraries, id));
   }
 
+  if (selected.has('offsite_traffic')) {
+    const combo = matchComboWindow(fields, hits, libraries);
+    if (combo) hits.push(combo);
+  }
+
+  hits.sort((a, b) => {
+    if (a.fieldId !== b.fieldId) return a.fieldId.localeCompare(b.fieldId);
+    return a.start - b.start || a.end - b.end;
+  });
+
   const libraryNames = activeIds.map((id) => libraryName(id, libraries));
   if (!hits.length) {
     const scope = fields.some((field) => field.id === 'paste') ? '这段' : '这篇';
@@ -355,12 +513,16 @@ function checkRiskText(input) {
 module.exports = {
   LIBRARY_LABELS,
   FIELD_LABELS,
+  COMBO_PROMO,
+  COMBO_CTA,
+  COMBO_REASON,
   checkRiskText,
   defaultFactoryPath,
   fieldLabel,
   libraryName,
   loadFactoryWords,
   matchField,
+  matchComboWindow,
   normalizeFactory,
   sortWords,
 };

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": "prd-00019 + feishu-xhs-forbidden-words + wiki-GD8pwc1SpifQ3gkz60fcPRM2n2g + prd-00021-replacements",
+  "source": "prd-00019 + feishu-xhs-forbidden-words + wiki-GD8pwc1SpifQ3gkz60fcPRM2n2g + prd-00021-replacements + prd-00025-gap-fill",
   "scope": "xhs-note-visible-copy",
   "libraries": [
     {
@@ -3477,6 +3477,160 @@
       "severity": "不能发",
       "industry": "通用",
       "replacement": "改成合规、可公开发布的说法"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "企微",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除站外联系或导流表达，改用站内承接"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "扫码购买",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除站外联系或导流表达，改用站内承接"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "扫码领取",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除站外联系或导流表达，改用站内承接"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "扫码加群",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除站外联系或导流表达，改用站内承接"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "扫码付款",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除站外联系或导流表达，改用站内承接"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "扫码订阅",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除站外联系或导流表达，改用站内承接"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "付费解锁",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除站外联系或导流表达，改用站内承接"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "链接放在评论区",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除站外链接引导，改用站内承接"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "链接放在简介",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除站外链接引导，改用站内承接"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "链接放在主页",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除站外链接引导，改用站内承接"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "评论区领取",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "通过平台允许的内容功能获取信息"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "简介领取",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "通过平台允许的内容功能获取信息"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "填邀请码",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除站外拉新引导"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "去官网注册",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除站外注册引导"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "私信报名",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "想交流可进主页群聊或看主页置顶"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "私信咨询",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "想交流可进主页群聊或看主页置顶"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "已私",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除私域交接暗示，改引导主页群聊或置顶"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "互关",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除互关诱导，改引导看内容"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "互赞",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除互赞诱导，改引导看内容"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "互关互赞",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除互关互赞诱导，改引导看内容"
+    },
+    {
+      "libraryId": "banned",
+      "text": "躺赚",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "改成可核对、无收益承诺的说法"
+    },
+    {
+      "libraryId": "banned",
+      "text": "包解决",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "改成可核对、无包办承诺的说法"
     }
   ]
 }

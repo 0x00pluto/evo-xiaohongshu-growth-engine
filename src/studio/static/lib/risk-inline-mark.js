@@ -299,6 +299,7 @@
       const replacement = typeof hit.replacement === 'string' ? hit.replacement : '';
       const severity = typeof hit.severity === 'string' ? hit.severity : '要改口';
       const libraryName = typeof hit.libraryName === 'string' ? hit.libraryName : '词库';
+      const customReason = typeof hit.reason === 'string' ? hit.reason.trim() : '';
       const uiState = readUiState(hit);
       const base = {
         id,
@@ -306,7 +307,7 @@
         fieldId,
         text,
         originalText,
-        reason: `${libraryName} · ${severity}`,
+        reason: customReason || `${libraryName} · ${severity}`,
         replacement,
         badge: `词库 · ${severity}`,
         severity,

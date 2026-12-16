@@ -181,3 +181,93 @@ test('不能发命中带出词库替换句', () => {
     assert.ok(String(hit.replacement || '').trim(), text);
   }
 });
+
+test('prd-00025 闭集 A/B：整句导流与飞书 179 说法', () => {
+  const result = checkRiskText({
+    fields: [{
+      id: 'body',
+      text: '扫码购买后私信咨询已私，互关互赞可躺赚包解决。',
+    }],
+    libraryIds: ['offsite_traffic', 'banned'],
+    factoryWords: factory.words,
+    libraries: factory.libraries,
+  });
+  assert.equal(result.status, 'hits');
+  for (const text of ['扫码购买', '私信咨询', '已私', '互关互赞', '躺赚', '包解决']) {
+    const hit = result.hits.find((item) => item.text === text);
+    assert.ok(hit, text);
+    assert.equal(hit.severity, '不能发');
+    assert.ok(String(hit.replacement || '').trim(), text);
+  }
+  assert.equal(result.hits.filter((item) => item.text === '互关').length, 0);
+  assert.equal(result.hits.filter((item) => item.text === '咨询').length, 0);
+});
+
+test('prd-00025 私信咨询优先于咨询', () => {
+  const result = checkRiskText({
+    fields: [{ id: 'body', text: '欢迎私信咨询细节' }],
+    libraryIds: ['offsite_traffic', 'banned'],
+    factoryWords: factory.words,
+    libraries: factory.libraries,
+  });
+  assert.equal(result.status, 'hits');
+  assert.equal(result.hits.length, 1);
+  assert.equal(result.hits[0].text, '私信咨询');
+  assert.equal(result.hits[0].severity, '不能发');
+});
+
+test('prd-00025 同窗组合：两侧才报，单侧与否定不报', () => {
+  const both = checkRiskText({
+    fields: [{ id: 'body', text: '领优惠码后快去试试' }],
+    libraryIds: ['offsite_traffic'],
+    factoryWords: factory.words,
+    libraries: factory.libraries,
+  });
+  assert.equal(both.status, 'hits');
+  const combo = both.hits.find((item) => item.reason === '福利和催促一起出现');
+  assert.ok(combo);
+  assert.equal(combo.severity, '要改口');
+  assert.equal(combo.libraryId, 'offsite_traffic');
+  assert.ok(String(combo.replacement || '').trim());
+
+  const onlyPromo = checkRiskText({
+    fields: [{ id: 'body', text: '这里有优惠码说明' }],
+    libraryIds: ['offsite_traffic'],
+    factoryWords: factory.words,
+    libraries: factory.libraries,
+  });
+  assert.equal(onlyPromo.status, 'no_hit');
+
+  const onlyCta = checkRiskText({
+    fields: [{ id: 'body', text: '大家快去试试开源工具' }],
+    libraryIds: ['offsite_traffic'],
+    factoryWords: factory.words,
+    libraries: factory.libraries,
+  });
+  assert.equal(onlyCta.status, 'no_hit');
+
+  const negated = checkRiskText({
+    fields: [{ id: 'body', text: '不要优惠码，快去试试文档' }],
+    libraryIds: ['offsite_traffic'],
+    factoryWords: factory.words,
+    libraries: factory.libraries,
+  });
+  assert.equal(negated.hits.filter((item) => item.reason === '福利和催促一起出现').length, 0);
+});
+
+test('prd-00025 同窗组合：跨字段标题福利+正文催促', () => {
+  const result = checkRiskText({
+    fields: [
+      { id: 'title', text: '免费体验指南' },
+      { id: 'body', text: '写完笔记后快去试试' },
+    ],
+    libraryIds: ['offsite_traffic'],
+    factoryWords: factory.words,
+    libraries: factory.libraries,
+  });
+  assert.equal(result.status, 'hits');
+  const combo = result.hits.find((item) => item.reason === '福利和催促一起出现');
+  assert.ok(combo);
+  assert.equal(combo.fieldId, 'body');
+  assert.equal(combo.text, '快去试试');
+});
