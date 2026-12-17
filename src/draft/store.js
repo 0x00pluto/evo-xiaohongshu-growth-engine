@@ -15,9 +15,12 @@ const { emptyPicks, normalizePicks, readUploadRefsFromDraft } = uploadRefRules;
 const { normalizeAspectRatio } = aspectModule;
 
 const STATUSES = new Set(['空', '生成中', '成功', '失败', '作废']);
+/** 当前程序认得的草稿结构。没有这个字段的旧稿也按这一版读。 */
+const DRAFT_SCHEMA_VERSION = 1;
+const NEWER_DRAFT_MESSAGE = '这份稿是较新的版本，当前程序打不开';
 
 /**
- * @typedef {{ path: string; revisedAt: number; aspectRatio?: string }} ImageVersion
+ * @typedef {{ path: string; revisedAt: number; aspectRatio?: string; source: '生成' | '上传' }} ImageVersion
  * @typedef {{
  *   status: string;
  *   path: string;
@@ -59,6 +62,7 @@ const STATUSES = new Set(['空', '生成中', '成功', '失败', '作废']);
  *   picks: import('../upload-refs/rules').PicksState;
  *   billing: BillingAttempts;
  *   job: { running: boolean; step: string; error: string };
+ *   schemaVersion: number;
  *   aspectRatioLocked: string;
  *   risk: RiskState;
  *   publishFill: PublishFillState;
@@ -116,31 +120,52 @@ function imagePrefix(slot, index) {
   return galleryFile(index).replace(/\.png$/, '');
 }
 
+const IMAGE_EXT_RE = '(?:png|jpe?g|jpe|jfif|webp|bmp)';
+
+/**
+ * 生图仍写 png。本机图按文件头写成 jpg / webp / bmp，序号要把这些都算进去。
+ * @param {unknown} ext
+ * @returns {'.png' | '.jpg' | '.webp' | '.bmp'}
+ */
+function normalizeImageExt(ext) {
+  const text = String(ext || '').toLowerCase();
+  const dotted = text.startsWith('.') ? text : (text ? `.${text}` : '.png');
+  if (dotted === '.jpeg' || dotted === '.jpg' || dotted === '.jpe' || dotted === '.jfif') return '.jpg';
+  if (dotted === '.webp' || dotted === '.bmp' || dotted === '.png') return dotted;
+  return '.png';
+}
+
 /**
  * @param {unknown} filePath
  * @returns {string}
  */
 function safeImageName(filePath) {
   if (typeof filePath !== 'string') return '';
-  return /^(?:cover|gallery-\d{2})(?:-\d+)?\.png$/.test(filePath) ? filePath : '';
+  if (filePath.includes('/') || filePath.includes('\\') || filePath.includes('..')) return '';
+  return new RegExp(`^(?:cover|gallery-\\d{2})(?:-\\d+)?\\.${IMAGE_EXT_RE}$`).test(filePath) ? filePath : '';
 }
 
 /**
  * @param {string} slot
  * @param {number} index
  * @param {ImageVersion[] | null | undefined} versions
+ * @param {unknown} [ext]
  * @returns {string}
  */
-function nextImageFile(slot, index, versions) {
+function nextImageFile(slot, index, versions, ext) {
   const prefix = imagePrefix(slot, index);
+  const suffix = normalizeImageExt(ext);
   let max = 0;
+  const legacy = new RegExp(`^${prefix}\\.${IMAGE_EXT_RE}$`);
+  const numbered = new RegExp(`^${prefix}-(\\d+)\\.${IMAGE_EXT_RE}$`);
   for (const item of versions || []) {
     const filePath = item && item.path;
-    if (filePath === `${prefix}.png`) max = Math.max(max, 1);
-    const match = typeof filePath === 'string' ? filePath.match(new RegExp(`^${prefix}-(\\d+)\\.png$`)) : null;
+    if (typeof filePath !== 'string') continue;
+    if (legacy.test(filePath)) max = Math.max(max, 1);
+    const match = filePath.match(numbered);
     if (match) max = Math.max(max, Number(match[1]));
   }
-  return `${prefix}-${max + 1}.png`;
+  return `${prefix}-${max + 1}${suffix}`;
 }
 
 /**
@@ -188,6 +213,7 @@ function emptyState() {
     picks: emptyPicks(1),
     billing: { copy: 0, promptsPlan: 0, promptsScenes: 0 },
     job: { running: false, step: '', error: '' },
+    schemaVersion: DRAFT_SCHEMA_VERSION,
     aspectRatioLocked: '',
     risk: emptyRisk(),
     publishFill: emptyPublishFill(),
@@ -326,29 +352,35 @@ function normalizeSlot(slot) {
   /**
    * @param {unknown} filePath
    * @param {unknown} revisedAt
-   */
-  /**
-   * @param {unknown} filePath
-   * @param {unknown} revisedAt
    * @param {unknown} [aspectRatio]
+   * @param {unknown} [imageSource]
    */
-  const pushVersion = (filePath, revisedAt, aspectRatio) => {
+  const pushVersion = (filePath, revisedAt, aspectRatio, imageSource) => {
     const safe = safeImageName(filePath);
     if (!safe || seen.has(safe)) return;
     seen.add(safe);
     const ratio = normalizeAspectRatio(aspectRatio);
     /** @type {ImageVersion} */
-    const entry = { path: safe, revisedAt: versionStamp(revisedAt) };
+    const entry = {
+      path: safe,
+      revisedAt: versionStamp(revisedAt),
+      source: imageSource === '上传' ? '上传' : '生成',
+    };
     if (ratio) entry.aspectRatio = ratio;
     versions.push(entry);
   };
   if (source && Array.isArray(source.versions)) {
     for (const item of source.versions) {
       const version = item && typeof item === 'object' ? /** @type {Record<string, unknown>} */ (item) : null;
-      pushVersion(version && version.path, version && version.revisedAt, version && version.aspectRatio);
+      pushVersion(
+        version && version.path,
+        version && version.revisedAt,
+        version && version.aspectRatio,
+        version && version.source,
+      );
     }
   }
-  // 旧稿只有一个路径。它算这个位置的第 1 张，文件名不改。
+  // 旧稿只有一个路径。它算这个位置的第 1 张，文件名不改。没有来源的都是模型图。
   pushVersion(source && source.path, source && source.revisedAt);
   let selected = Number(source && source.selected);
   if (!Number.isInteger(selected) || selected < 1 || selected > versions.length) {
@@ -547,7 +579,20 @@ function normalize(raw, promptsDir, userAlbumsDir) {
   };
   base.risk = normalizeRisk(source.risk);
   base.publishFill = normalizePublishFill(source.publishFill);
+  base.schemaVersion = DRAFT_SCHEMA_VERSION;
   return base;
+}
+
+/**
+ * 缺字段、空值或不是正整数时当作当前这一版。大于当前版的正整数原样返回，交给读写真拒绝。
+ * @param {unknown} raw
+ * @returns {number}
+ */
+function schemaVersionOf(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return DRAFT_SCHEMA_VERSION;
+  const value = /** @type {Record<string, unknown>} */ (raw).schemaVersion;
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 1) return value;
+  return DRAFT_SCHEMA_VERSION;
 }
 
 /**
@@ -626,17 +671,34 @@ function createStore(latestDir, options) {
    */
   function read() {
     if (!exists()) return emptyState();
+    /** @type {unknown} */
+    let raw;
     try {
-      return normalize(JSON.parse(fs.readFileSync(file, 'utf8')), promptsDir, userAlbumsDir);
+      raw = JSON.parse(fs.readFileSync(file, 'utf8'));
     } catch {
       return emptyState();
     }
+    if (schemaVersionOf(raw) > DRAFT_SCHEMA_VERSION) {
+      throw new Error(NEWER_DRAFT_MESSAGE);
+    }
+    return normalize(raw, promptsDir, userAlbumsDir);
   }
 
   /**
    * @param {DraftState} state
    */
   function write(state) {
+    // 打开之后若被更新的程序改过，不能再按这一版写回去。
+    if (fs.existsSync(file)) {
+      try {
+        const onDisk = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (schemaVersionOf(onDisk) > DRAFT_SCHEMA_VERSION) {
+          throw new Error(NEWER_DRAFT_MESSAGE);
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message === NEWER_DRAFT_MESSAGE) throw err;
+      }
+    }
     // 先写临时文件再替换，轮询才不会读到半截 JSON。
     fs.mkdirSync(latestDir, { recursive: true });
     const tmp = `${file}.${process.pid}.tmp`;
@@ -653,6 +715,8 @@ function createStore(latestDir, options) {
 }
 
 module.exports = {
+  DRAFT_SCHEMA_VERSION,
+  NEWER_DRAFT_MESSAGE,
   createStore,
   emptyPublishFill,
   emptyRisk,

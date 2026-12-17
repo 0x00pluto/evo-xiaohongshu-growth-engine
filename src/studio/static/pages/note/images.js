@@ -15,6 +15,12 @@ window.createNoteImages = function createNoteImages() {
     copyFeedbackTimer: null,
     fullscreenPreview: '',
     slotPromptExpanded: false,
+    localIntakeNative: typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'popover'),
+    localIntakeOpen: false,
+    localIntakeArmed: false,
+    localIntakeError: '',
+    localIntakeDragOver: false,
+    localIntakeBusy: false,
 
     // 表单里的张数是下一次「写成笔记」要用的。笔记上的槽位跟上次写成的结果走。
     committedGalleryCount() {
@@ -92,6 +98,239 @@ window.createNoteImages = function createNoteImages() {
     selectImage(item) {
       if (!item) return;
       this.activeKey = this.promptKey(item);
+      this.closeLocalIntake();
+    },
+    openLocalIntake(item) {
+      if (!item || !this.canPlaceLocal(item)) return;
+      this.activeKey = this.promptKey(item);
+      if (this.localIntakeNative) {
+        this.$nextTick(() => this.positionLocalIntake());
+        return;
+      }
+      this.localIntakeArmed = false;
+      setTimeout(() => {
+        this.localIntakeOpen = true;
+        this.localIntakeError = '';
+        const panel = this.$refs.localIntake;
+        if (panel) panel.classList.remove('hidden');
+        this.positionLocalIntake();
+        this.localIntakeArmed = true;
+      }, 0);
+    },
+    canPlaceLocal(item) {
+      return Boolean(
+        item
+        && (item.slot === 'cover' || item.slot === 'gallery')
+        && this.hostReady
+        && !this.job.running
+        && !this.pendingCall
+        && this.draft
+        && item.image
+        && item.image.status !== '生成中'
+      );
+    },
+    bindLocalIntake(panel) {
+      if (!this.localIntakeNative || !panel) return;
+      panel.setAttribute('popover', 'auto');
+      panel.classList.remove('hidden');
+    },
+    localIntakeIsOpen() {
+      const panel = this.$refs.localIntake;
+      if (this.localIntakeNative && panel && typeof panel.matches === 'function') {
+        return panel.matches(':popover-open');
+      }
+      return this.localIntakeOpen;
+    },
+    onLocalIntakeToggle(event) {
+      const open = event && event.newState === 'open';
+      this.localIntakeOpen = open;
+      if (!open) {
+        this.localIntakeError = '';
+        this.localIntakeDragOver = false;
+        this.localIntakeArmed = false;
+        return;
+      }
+      this.localIntakeError = '';
+      this.positionLocalIntake();
+      this.localIntakeArmed = true;
+    },
+    onLocalIntakeOutside() {
+      if (this.localIntakeNative || !this.localIntakeArmed) return;
+      this.closeLocalIntake();
+    },
+    closeLocalIntake() {
+      this.localIntakeOpen = false;
+      this.localIntakeArmed = false;
+      this.localIntakeError = '';
+      this.localIntakeDragOver = false;
+      const panel = this.$refs.localIntake;
+      if (panel && this.localIntakeNative && typeof panel.hidePopover === 'function' && panel.matches(':popover-open')) {
+        panel.hidePopover();
+      }
+      if (panel && !this.localIntakeNative) panel.classList.add('hidden');
+    },
+    positionLocalIntake() {
+      const panel = this.$refs.localIntake;
+      const thumb = this.$root && this.$root.querySelector
+        ? this.$root.querySelector(`[data-slot-key="${this.activeKey}"]`)
+        : null;
+      if (!panel || !thumb) return;
+      const rect = thumb.getBoundingClientRect();
+      const width = 224;
+      const gap = 8;
+      let left = rect.right + gap;
+      if (left + width > window.innerWidth - 8) {
+        left = Math.max(8, rect.left - gap - width);
+      }
+      let top = rect.top;
+      const height = panel.offsetHeight || 160;
+      if (top + height > window.innerHeight - 8) {
+        top = Math.max(8, window.innerHeight - height - 8);
+      }
+      // inset 是 top/right/bottom/left 的简写，必须先清掉，再写 left/top，否则刚算好的位置会被抹掉。
+      panel.style.position = 'fixed';
+      panel.style.inset = 'auto';
+      panel.style.margin = '0';
+      panel.style.width = `${width}px`;
+      panel.style.left = `${left}px`;
+      panel.style.top = `${top}px`;
+    },
+    clickLocalIntakeZone() {
+      const input = this.$refs.localIntakeFile;
+      if (!input || this.localIntakeBusy) return;
+      input.click();
+    },
+    onLocalIntakeDragLeave(event) {
+      const zone = event && event.currentTarget;
+      const related = event && event.relatedTarget;
+      if (zone && related && zone.contains(related)) return;
+      this.localIntakeDragOver = false;
+    },
+    async onLocalIntakeDrop(event) {
+      if (!this.localIntakeIsOpen() || this.localIntakeBusy) return;
+      this.localIntakeDragOver = false;
+      const files = event && event.dataTransfer && event.dataTransfer.files
+        ? Array.from(event.dataTransfer.files)
+        : [];
+      await this.acceptLocalIntakeFiles(files, { fromPaste: false });
+    },
+    async onLocalIntakePaste(event) {
+      if (!this.localIntakeIsOpen() || this.localIntakeBusy) return;
+      const panel = this.$refs.localIntake;
+      const target = event && event.target;
+      if (
+        panel
+        && target
+        && target !== panel
+        && !panel.contains(target)
+        && target.closest
+        && target.closest('input, textarea, [contenteditable="true"]')
+      ) {
+        return;
+      }
+      if (event && event.preventDefault) event.preventDefault();
+      const clipboard = event && event.clipboardData;
+      const files = [];
+      if (clipboard && clipboard.items) {
+        for (const item of Array.from(clipboard.items)) {
+          if (!item || item.kind !== 'file') continue;
+          const file = item.getAsFile();
+          if (file) files.push(file);
+        }
+      }
+      if (!files.length && clipboard && clipboard.files && clipboard.files.length) {
+        files.push(...Array.from(clipboard.files));
+      }
+      const hasText = Boolean(
+        clipboard
+        && (
+          (clipboard.types && Array.from(clipboard.types).some((type) => /^text\//i.test(type)))
+          || Boolean(clipboard.getData && (clipboard.getData('text/plain') || clipboard.getData('text/html')))
+        ),
+      );
+      await this.acceptLocalIntakeFiles(files, { fromPaste: true, hasText });
+    },
+    async onLocalIntakeFileChange(event) {
+      if (!this.localIntakeIsOpen() || this.localIntakeBusy) return;
+      const input = event && event.target;
+      const list = input && input.files ? Array.from(input.files) : [];
+      if (!list.length) return;
+      await this.acceptLocalIntakeFiles(list, { fromPaste: false });
+      if (input) input.value = '';
+    },
+    localIntakeImageFiles(files) {
+      return (files || []).filter((file) => this.isLocalIntakeImage(file));
+    },
+    isLocalIntakeImage(file) {
+      if (!file) return false;
+      if (/^image\/(jpeg|jpg|pjpeg|png|webp|bmp|x-ms-bmp)$/i.test(file.type || '')) return true;
+      return /\.(jpe?g|jfif|pjpeg|png|webp|bmp)$/i.test(file.name || '');
+    },
+    setLocalIntakeError(message) {
+      this.localIntakeError = message;
+      if (message) this.showToast(message);
+    },
+    async acceptLocalIntakeFiles(files, options) {
+      const fromPaste = Boolean(options && options.fromPaste);
+      const hasText = Boolean(options && options.hasText);
+      const imageFiles = this.localIntakeImageFiles(files);
+      if (imageFiles.length > 1) {
+        this.setLocalIntakeError('一次一张');
+        return;
+      }
+      if (imageFiles.length === 1) {
+        await this.handoffLocalIntakeFile(imageFiles[0]);
+        return;
+      }
+      if (fromPaste) {
+        this.setLocalIntakeError(hasText ? '贴进来的是文字，请改贴一张图片' : '剪贴板里没有图片');
+        return;
+      }
+      if ((files || []).length > 1) {
+        this.setLocalIntakeError('一次一张');
+        return;
+      }
+      this.setLocalIntakeError('只支持 JPEG、PNG、WebP、BMP');
+    },
+    async handoffLocalIntakeFile(file) {
+      if (!this.isLocalIntakeImage(file)) {
+        this.setLocalIntakeError('只支持 JPEG、PNG、WebP、BMP');
+        return;
+      }
+      if (file.size > 8 * 1024 * 1024) {
+        this.setLocalIntakeError('单张不超过 8MB');
+        return;
+      }
+      const item = this.activeSlot;
+      if (!item || (item.slot !== 'cover' && item.slot !== 'gallery')) return;
+      this.localIntakeBusy = true;
+      this.localIntakeError = '';
+      try {
+        const dataUrl = await this.readLocalIntakeFile(file);
+        const result = await this.call('placeLocalImage', {
+          slot: item.slot,
+          index: item.index,
+          dataUrl,
+        });
+        if (!result || result.ok === false) {
+          this.setLocalIntakeError((result && result.message) || '读图失败');
+          return;
+        }
+        this.closeLocalIntake();
+        await this.refresh();
+      } catch (err) {
+        this.setLocalIntakeError(err && err.message ? err.message : '读图失败');
+      } finally {
+        this.localIntakeBusy = false;
+      }
+    },
+    readLocalIntakeFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('读图失败'));
+        reader.readAsDataURL(file);
+      });
     },
     toggleSlotPromptExpanded() {
       if (!this.canOpenSlotPrompt) {

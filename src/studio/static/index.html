@@ -159,16 +159,28 @@
       }
     }
     @media (hover: hover) {
-      .slot-copy-btn {
+      .slot-hover-actions {
         opacity: 0;
       }
-      .slot-thumb:hover .slot-copy-btn,
-      .slot-thumb:focus-within .slot-copy-btn,
-      .slot-copy-btn:focus-visible,
-      .slot-copy-btn[data-copied],
-      .slot-copy-btn[data-failed] {
+      .slot-thumb:hover .slot-hover-actions,
+      .slot-thumb:focus-within .slot-hover-actions,
+      .slot-hover-actions:focus-within,
+      .slot-hover-actions[data-revealed] {
         opacity: 1;
       }
+    }
+    /* 内图小上传框走 popover 顶层。无 popover 时靠 .hidden 收起，避免和 :popover-open 抢 display。 */
+    #gallery-local-intake {
+      position: fixed;
+      inset: auto;
+      width: 14rem;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+    }
+    #gallery-local-intake:is(:popover-open, .\:popover-open) {
+      display: block;
     }
     dialog.note-image-fullscreen:modal {
       overscroll-behavior: contain;

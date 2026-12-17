@@ -8,7 +8,7 @@ const path = require('node:path');
 const storeModule = require('../draft/store');
 /** @type {typeof import('../draft/validate')} */
 const validateModule = require('../draft/validate');
-const { createStore } = storeModule;
+const { createStore, NEWER_DRAFT_MESSAGE } = storeModule;
 const { formatPost } = validateModule;
 
 const ID_PATTERN = /^[0-9]{8}-[0-9]{6}(?:-[0-9]+)?$/;
@@ -197,7 +197,16 @@ function importLegacy(postsDir, promptsDir, userAlbumsDir) {
   const id = uniqueId(postsDir, when);
   const dest = path.join(postsDir, id);
   fs.cpSync(latestDir, dest, { recursive: true });
-  const state = createStore(dest, { promptsDir, userAlbumsDir }).read();
+  let state;
+  try {
+    state = createStore(dest, { promptsDir, userAlbumsDir }).read();
+  } catch (err) {
+    if (err instanceof Error && err.message === NEWER_DRAFT_MESSAGE) {
+      fs.rmSync(dest, { recursive: true, force: true });
+      return;
+    }
+    throw err;
+  }
   const createdAt = when.toISOString();
   writeIndex(postsDir, {
     posts: [{
@@ -219,7 +228,21 @@ function importLegacy(postsDir, promptsDir, userAlbumsDir) {
 function listPosts(postsDir, promptsDir, userAlbumsDir) {
   const posts = readIndex(postsDir).posts.map((item) => {
     const postDir = path.join(postsDir, item.id);
-    const state = createStore(postDir, { promptsDir, userAlbumsDir }).read();
+    let state;
+    try {
+      state = createStore(postDir, { promptsDir, userAlbumsDir }).read();
+    } catch (err) {
+      if (!(err instanceof Error) || err.message !== NEWER_DRAFT_MESSAGE) throw err;
+      return {
+        id: item.id,
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+        title: item.title || '',
+        postText: '',
+        hasCover: false,
+        imagesComplete: false,
+      };
+    }
     const draftTitle = state.draft && String(state.draft.title || '').trim();
     const coverPath = state.images && state.images.cover && state.images.cover.path
       ? String(state.images.cover.path)

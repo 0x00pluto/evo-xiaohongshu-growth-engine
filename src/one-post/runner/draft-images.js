@@ -22,6 +22,12 @@ const helpersModule = require('./helpers');
 const sharedModule = require('./draft-shared');
 /** @type {typeof import('./draft-prompts')} */
 const promptsModule = require('./draft-prompts');
+/** @type {typeof import('../../prompts/album/learn')} */
+const learnModule = require('../../prompts/album/learn');
+/** @type {typeof import('../../image/aspect')} */
+const aspectModule = require('../../image/aspect');
+/** @type {typeof import('./constants')} */
+const constantsModule = require('./constants');
 
 const { formatPost } = validateModule;
 const { errorCode } = modelErrorModule;
@@ -44,6 +50,11 @@ const {
 } = helpersModule;
 const { createDraftInternals } = sharedModule;
 const { createPromptPipeline } = promptsModule;
+const { detectImageKind } = learnModule;
+const { nearestAspectRatio, readImageSize } = aspectModule;
+const { BUSY_MESSAGE } = constantsModule;
+
+const MAX_LOCAL_IMAGE_BYTES = 8 * 1024 * 1024;
 
 /**
  * @typedef {import('../../draft/store').DraftState} DraftState
@@ -83,6 +94,108 @@ function attachDraftImages(ctx) {
     const now = Date.now();
     imageStamp = Math.max(imageStamp + 1, now);
     return imageStamp;
+  }
+
+  /**
+   * 文件头优先；认不出时按扩展名，避免旧的假 png 字节在预览里丢类型。
+   * @param {string} file
+   * @param {Buffer} bytes
+   * @returns {string}
+   */
+  function dataUrlForImageFile(file, bytes) {
+    const kind = detectImageKind(bytes);
+    if (kind) return `data:${kind.mime};base64,${bytes.toString('base64')}`;
+    const ext = path.extname(file).toLowerCase();
+    const mime = ext === '.webp'
+      ? 'image/webp'
+      : ext === '.bmp'
+        ? 'image/bmp'
+        : (ext === '.jpg' || ext === '.jpeg' || ext === '.jpe' || ext === '.jfif')
+          ? 'image/jpeg'
+          : 'image/png';
+    return `data:${mime};base64,${bytes.toString('base64')}`;
+  }
+
+  /**
+   * @param {unknown} dataUrl
+   * @returns {{ ok: true, bytes: Buffer, ext: string } | { ok: false, message: string }}
+   */
+  function decodeLocalImage(dataUrl) {
+    if (typeof dataUrl !== 'string' || !dataUrl.trim()) {
+      return { ok: false, message: '读图失败' };
+    }
+    const match = dataUrl.trim().match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/);
+    if (!match) return { ok: false, message: '读图失败' };
+    const bytes = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+    if (!bytes.length) return { ok: false, message: '读图失败' };
+    if (bytes.length > MAX_LOCAL_IMAGE_BYTES) {
+      return { ok: false, message: '单张不超过 8MB' };
+    }
+    const kind = detectImageKind(bytes);
+    if (!kind) return { ok: false, message: '只支持 JPEG、PNG、WebP、BMP' };
+    return { ok: true, bytes, ext: kind.ext };
+  }
+
+  /**
+   * 把本机原图追加进封面或内图槽。不改画面内容，不调用生图。
+   * @param {Record<string, unknown>} payload
+   */
+  function placeLocalImage(payload) {
+    if (!ctx.store || !ctx.currentDir) return { ok: false, message: '没有这一篇' };
+    if (ctx.lock) return busy();
+    const source = payload && typeof payload === 'object' ? payload : {};
+    const slot = source.slot === 'cover' || source.slot === 'gallery' ? source.slot : '';
+    if (!slot) return { ok: false, message: '没有这一张' };
+    const index = Number(source.index);
+    if (slot === 'cover' ? index !== 0 : (!Number.isInteger(index) || index < 1 || index > 9)) {
+      return { ok: false, message: '没有这一张' };
+    }
+    const state = ctx.store.read();
+    if (slot === 'gallery') {
+      const count = Number(state.galleryCount);
+      if (!Number.isInteger(count) || index > count) {
+        return { ok: false, message: '没有这一张' };
+      }
+    }
+    const image = readImageSlot(state, slot, index);
+    if (image.status === '生成中') return { ok: false, message: BUSY_MESSAGE };
+    const decoded = decodeLocalImage(source.dataUrl);
+    if (!decoded.ok) return decoded;
+    const versions = Array.isArray(image.versions) ? image.versions.slice() : [];
+    let file = nextImageFile(slot, index, versions, decoded.ext);
+    for (let guard = 0; guard < 20 && fs.existsSync(path.join(ctx.currentDir, file)); guard += 1) {
+      versions.push({ path: file, revisedAt: 0, source: '上传' });
+      file = nextImageFile('gallery', index, versions, decoded.ext);
+    }
+    if (fs.existsSync(path.join(ctx.currentDir, file))) {
+      return { ok: false, message: '读图失败' };
+    }
+    try {
+      fs.writeFileSync(path.join(ctx.currentDir, file), decoded.bytes);
+    } catch {
+      return { ok: false, message: '读图失败' };
+    }
+    const revisedAt = nextRevisedAt();
+    const size = readImageSize(decoded.bytes);
+    /** @type {import('../../draft/store').ImageVersion} */
+    const version = { path: file, revisedAt, source: '上传' };
+    if (size) version.aspectRatio = nearestAspectRatio(size.width, size.height);
+    const nextVersions = (Array.isArray(image.versions) ? image.versions : []).concat([version]);
+    const pending = typeof image.idempotencyKey === 'string' ? image.idempotencyKey.trim() : '';
+    const attempts = Number.isInteger(image.attempts) ? image.attempts : 0;
+    setImageSlot(state, slot, index, {
+      ...image,
+      status: '成功',
+      selected: nextVersions.length,
+      path: file,
+      revisedAt,
+      versions: nextVersions,
+      // 失败未取回的生图不能在放进本地图之后又被原样取回。
+      attempts: pending ? attempts + 1 : attempts,
+      idempotencyKey: pending ? '' : (typeof image.idempotencyKey === 'string' ? image.idempotencyKey : ''),
+    });
+    ctx.store.write(state);
+    return { ok: true };
   }
 
   /**
@@ -222,7 +335,7 @@ function attachDraftImages(ctx) {
           const done = ctx.store.read();
           const base = readImageSlot(done, job.slot, job.index);
           const revisedAt = nextRevisedAt();
-          const versions = base.versions.concat([{ path: file, revisedAt, aspectRatio }]);
+          const versions = base.versions.concat([{ path: file, revisedAt, aspectRatio, source: '生成' }]);
           setImageSlot(done, job.slot, job.index, {
             status: '成功',
             path: file,
@@ -457,7 +570,7 @@ function attachDraftImages(ctx) {
     const abs = path.join(ctx.currentDir, file);
     if (!fs.existsSync(abs)) return { ok: false, message: '图片不在' };
     const bytes = fs.readFileSync(abs);
-    return { ok: true, dataUrl: `data:image/png;base64,${bytes.toString('base64')}` };
+    return { ok: true, dataUrl: dataUrlForImageFile(file, bytes) };
   }
 
   /**
@@ -477,7 +590,7 @@ function attachDraftImages(ctx) {
     const abs = path.join(postDir, file);
     if (!fs.existsSync(abs)) return { ok: false, message: '图片不在' };
     const bytes = fs.readFileSync(abs);
-    return { ok: true, dataUrl: `data:image/png;base64,${bytes.toString('base64')}` };
+    return { ok: true, dataUrl: dataUrlForImageFile(file, bytes) };
   }
 
   /**
@@ -508,7 +621,7 @@ function attachDraftImages(ctx) {
       const abs = path.join(postDir, file);
       if (!fs.existsSync(abs)) return;
       const bytes = fs.readFileSync(abs);
-      images.push({ key, dataUrl: `data:image/png;base64,${bytes.toString('base64')}` });
+      images.push({ key, dataUrl: dataUrlForImageFile(file, bytes) });
     };
     if (state.images && state.images.cover && state.images.cover.path) {
       pushImage('cover', String(state.images.cover.path));
@@ -589,6 +702,7 @@ function attachDraftImages(ctx) {
 
   return {
     chooseImage,
+    placeLocalImage,
     generateImages,
     previewHistoryPost,
     previewImage,

@@ -1,4 +1,9 @@
-<div class="flex min-h-0 flex-1 flex-col overflow-hidden" x-data="notePage()">
+<div
+  class="flex min-h-0 flex-1 flex-col overflow-hidden"
+  x-data="notePage()"
+  @paste.window="onLocalIntakePaste($event)"
+  @keydown.escape.window="localIntakeIsOpen() && closeLocalIntake()"
+>
   <header class="shrink-0">
     <div class="flex items-center justify-between gap-3 px-4 py-3 lg:px-6">
       <h1 class="text-xl font-medium">写笔记</h1>
@@ -248,18 +253,48 @@
           <div class="flex min-h-8 items-center justify-between gap-2">
             <p class="text-sm font-medium" x-text="'图片 ' + imageIndex + '/' + imageTotal"></p>
             <button
-              class="btn btn-ghost btn-sm"
+              class="btn btn-ghost btn-sm relative z-30"
               type="button"
               @click="onReveal(activeSlot)"
               :disabled="!hostReady || !activeSlot"
             >打开文件</button>
           </div>
-          <div class="flex gap-2 overflow-x-auto p-1">
+          <div class="relative z-10 -mt-8 flex gap-2 overflow-x-auto px-1 pb-1 pt-8">
             <template x-for="item in slots" :key="drawKey(item)">
               <div
                 class="slot-thumb relative aspect-[3/4] w-16 shrink-0"
                 :class="slotSelected(item) ? 'is-selected' : ''"
+                :data-slot-key="promptKey(item)"
               >
+                <div
+                  class="slot-hover-actions absolute bottom-full left-0 z-[3] mb-1 flex gap-1"
+                  :data-revealed="copyFeedbackKey === promptKey(item) ? '' : null"
+                >
+                  <button
+                    class="btn btn-ghost btn-square btn-xs min-h-6 min-w-6 border border-base-300 bg-base-100 p-0 shadow"
+                    type="button"
+                    aria-label="本地上传"
+                    title="本地上传"
+                    :popovertarget="localIntakeNative && canPlaceLocal(item) ? 'gallery-local-intake' : null"
+                    popovertargetaction="show"
+                    :disabled="!canPlaceLocal(item)"
+                    @click.stop="openLocalIntake(item)"
+                  >
+                    <iconify-icon icon="lucide:upload" width="12" height="12" aria-hidden="true"></iconify-icon>
+                  </button>
+                  <button
+                    class="slot-copy-btn btn btn-ghost btn-square btn-xs min-h-6 min-w-6 border border-base-300 bg-base-100 p-0 shadow"
+                    type="button"
+                    aria-label="复制这张图"
+                    title="复制这张图"
+                    :disabled="!slotCanCopy(item)"
+                    :data-copied="copyFeedbackKey === promptKey(item) && copyFeedbackOk === true ? '' : null"
+                    :data-failed="copyFeedbackKey === promptKey(item) && copyFeedbackOk === false ? '' : null"
+                    @click.stop="onCopySlotImage(item)"
+                  >
+                    <iconify-icon icon="lucide:copy" width="12" height="12" aria-hidden="true"></iconify-icon>
+                  </button>
+                </div>
                 <button
                   class="absolute inset-0 z-[1] block overflow-hidden bg-base-100 text-left active:scale-95"
                   type="button"
@@ -269,19 +304,6 @@
                 >
                   <img class="h-full w-full object-contain" x-show="slotPreview(item)" :src="slotPreview(item)" :alt="item.label" />
                   <span class="flex h-full w-full items-center justify-center px-1 text-center text-xs" x-show="!slotPreview(item) && (item.image.status === '生成中' || item.image.status === '失败' || item.image.status === '作废')" x-text="statusLabel(item.image.status)"></span>
-                </button>
-                <button
-                  class="slot-copy-btn btn btn-ghost btn-square btn-xs absolute right-1 top-1 z-[2] min-h-6 min-w-6 border border-base-300 bg-base-100 p-0 shadow"
-                  type="button"
-                  x-show="slotCanCopy(item)"
-                  x-cloak
-                  aria-label="复制这张图"
-                  title="复制这张图"
-                  :data-copied="copyFeedbackKey === promptKey(item) && copyFeedbackOk === true ? '' : null"
-                  :data-failed="copyFeedbackKey === promptKey(item) && copyFeedbackOk === false ? '' : null"
-                  @click.stop="onCopySlotImage(item)"
-                >
-                  <iconify-icon icon="lucide:copy" width="12" height="12" aria-hidden="true"></iconify-icon>
                 </button>
                 <button
                   class="btn btn-primary btn-square btn-xs absolute bottom-1 right-1 z-[2]"
@@ -295,6 +317,46 @@
                 </button>
               </div>
             </template>
+          </div>
+          <div
+            id="gallery-local-intake"
+            class="hidden"
+            x-ref="localIntake"
+            x-cloak
+            x-init="bindLocalIntake($el)"
+            aria-labelledby="gallery-local-intake-title"
+            @toggle="onLocalIntakeToggle($event)"
+            @click.outside="onLocalIntakeOutside()"
+          >
+            <div class="flex w-full flex-col gap-2 rounded-lg border border-base-300 bg-base-100 p-3 shadow-lg">
+              <p id="gallery-local-intake-title" class="text-sm font-medium">本地上传</p>
+              <input
+                class="hidden"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/bmp,.jpg,.jpeg,.jpe,.jfif,.png,.webp,.bmp"
+                x-ref="localIntakeFile"
+                @change="onLocalIntakeFileChange($event)"
+              />
+              <button
+                type="button"
+                class="flex min-h-24 w-full flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-base-300 px-2 py-3 text-center"
+                :class="localIntakeDragOver ? 'border-base-content bg-base-200' : ''"
+                aria-label="上传图片，可拖入、粘贴或从本机选择"
+                @click="clickLocalIntakeZone()"
+                @dragenter.prevent="localIntakeDragOver = true"
+                @dragover.prevent="localIntakeDragOver = true"
+                @dragleave="onLocalIntakeDragLeave($event)"
+                @drop.prevent="onLocalIntakeDrop($event)"
+                :disabled="localIntakeBusy"
+              >
+                <iconify-icon icon="lucide:plus" width="20" height="20" class="text-base-content/50" aria-hidden="true"></iconify-icon>
+                <span class="text-xs leading-5 text-base-content/70">拖到这里，或 Ctrl+V / ⌘V。点击从本机选择。</span>
+              </button>
+              <p class="text-xs text-error" x-show="localIntakeError" x-cloak x-text="localIntakeError"></p>
+              <div class="flex justify-end">
+                <button class="btn btn-ghost btn-xs" type="button" @click="closeLocalIntake()" :disabled="localIntakeBusy">取消</button>
+              </div>
+            </div>
           </div>
           <div class="grid grid-cols-[repeat(15,minmax(0,1fr))] gap-2" x-show="activeVersions.length" x-cloak>
             <template x-for="(version, index) in activeVersions" :key="version.path">

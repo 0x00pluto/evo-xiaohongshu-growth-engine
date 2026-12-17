@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createStore, nextImageFile } = require('../../src/draft/store');
+const { createStore, nextImageFile, NEWER_DRAFT_MESSAGE } = require('../../src/draft/store');
 
 test('旧路径算第 1 张，下一张用新文件名', () => {
   const latestDir = fs.mkdtempSync(path.join(os.tmpdir(), 'one-post-store-'));
@@ -26,6 +26,64 @@ test('旧路径算第 1 张，下一张用新文件名', () => {
   assert.equal(nextImageFile('cover', 0, []), 'cover-1.png');
   assert.equal(fs.existsSync(path.join(latestDir, 'cover.png')), true);
   assert.equal(fs.existsSync(path.join(latestDir, 'gallery-01.png')), true);
+});
+
+test('本机 jpg 读回不丢，下一序号跨扩展名', () => {
+  const latestDir = fs.mkdtempSync(path.join(os.tmpdir(), 'one-post-store-jpg-'));
+  const store = createStore(latestDir);
+  const state = store.read();
+  state.images.gallery = [{
+    status: '成功',
+    path: 'gallery-01-1.jpg',
+    selected: 1,
+    revisedAt: 9,
+    versions: [{ path: 'gallery-01-1.jpg', revisedAt: 9 }],
+  }];
+  store.write(state);
+  const saved = store.read();
+  assert.equal(saved.images.gallery[0].path, 'gallery-01-1.jpg');
+  assert.equal(saved.images.gallery[0].versions[0].path, 'gallery-01-1.jpg');
+  assert.equal(nextImageFile('gallery', 1, saved.images.gallery[0].versions), 'gallery-01-2.png');
+  assert.equal(nextImageFile('gallery', 1, saved.images.gallery[0].versions, '.jpeg'), 'gallery-01-2.jpg');
+  assert.equal(nextImageFile('gallery', 1, [{ path: '../gallery-01-1.jpg' }]), 'gallery-01-1.png');
+});
+
+test('无版本号的旧稿读成第 1 版，缺来源当作生成', () => {
+  const latestDir = fs.mkdtempSync(path.join(os.tmpdir(), 'one-post-store-schema-'));
+  fs.mkdirSync(latestDir, { recursive: true });
+  const file = path.join(latestDir, 'draft.json');
+  fs.writeFileSync(file, `${JSON.stringify({
+    business: '旧稿',
+    galleryCount: 1,
+    images: {
+      cover: {
+        status: '成功',
+        path: 'cover-1.png',
+        selected: 1,
+        revisedAt: 3,
+        versions: [{ path: 'cover-1.png', revisedAt: 3 }, { path: 'cover-2.jpg', revisedAt: 4, source: '上传' }],
+      },
+      gallery: [],
+    },
+  })}\n`);
+  const store = createStore(latestDir);
+  const state = store.read();
+  assert.equal(state.schemaVersion, 1);
+  assert.equal(state.images.cover.versions[0].source, '生成');
+  assert.equal(state.images.cover.versions[1].source, '上传');
+  store.write(state);
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(raw.schemaVersion, 1);
+  assert.equal(raw.images.cover.versions[0].source, '生成');
+  assert.equal(raw.images.cover.versions[1].source, '上传');
+  raw.schemaVersion = 2;
+  raw.business = '较新';
+  fs.writeFileSync(file, `${JSON.stringify(raw)}\n`);
+  assert.throws(() => store.read(), { message: NEWER_DRAFT_MESSAGE });
+  assert.throws(() => store.write(state), { message: NEWER_DRAFT_MESSAGE });
+  const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(kept.schemaVersion, 2);
+  assert.equal(kept.business, '较新');
 });
 
 test('同一张图的修订号会留下来', () => {

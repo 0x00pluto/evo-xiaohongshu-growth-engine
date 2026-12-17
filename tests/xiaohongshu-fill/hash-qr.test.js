@@ -64,6 +64,21 @@ test('validateLocal 拦住无图与空标题', () => {
   assert.equal(ok.ok, true);
   assert.equal(ok.images.length, 1);
   assert.equal(ok.images[0].contentType, 'image/png');
+  const bmp = path.join(root, 'gallery-01-1.bmp');
+  const jfif = path.join(root, 'gallery-01-2.jfif');
+  fs.writeFileSync(bmp, Buffer.from([1]));
+  fs.writeFileSync(jfif, Buffer.from([2]));
+  const typed = validateLocal({
+    title: '标题',
+    body: '正文',
+    topics: [],
+    absPaths: [bmp, jfif],
+  });
+  assert.equal(typed.ok, true);
+  if (typed.ok) {
+    assert.equal(typed.images[0].contentType, 'image/bmp');
+    assert.equal(typed.images[1].contentType, 'image/jpeg');
+  }
 });
 
 test('canReuse 要求哈希相同且未过期', () => {

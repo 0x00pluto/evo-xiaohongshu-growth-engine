@@ -51,7 +51,15 @@ function attachDraftPosts(ctx) {
     const id = typeof source.id === 'string' ? source.id : '';
     if (!hasPost(postsDir, id)) return { ok: false, message: '没有这一篇' };
     usePost(id);
-    return loadLatest();
+    try {
+      return loadLatest();
+    } catch (err) {
+      ctx.currentId = '';
+      ctx.currentDir = '';
+      ctx.store = null;
+      const message = err instanceof Error && err.message ? err.message : '没有这一篇';
+      return { ok: false, message };
+    }
   }
 
   function catalog() {

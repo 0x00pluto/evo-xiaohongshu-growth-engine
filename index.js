@@ -267,6 +267,12 @@ module.exports = {
       /**
        * @param {unknown} payload
        */
+      placeLocalImage(payload) {
+        return runner.placeLocalImage(asObject(payload));
+      },
+      /**
+       * @param {unknown} payload
+       */
       setAspectRatio(payload) {
         return runner.setAspectRatio(asObject(payload));
       },

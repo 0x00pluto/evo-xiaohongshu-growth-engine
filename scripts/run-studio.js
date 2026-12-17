@@ -55,6 +55,7 @@ const METHODS = new Set([
   'generateDraft',
   'generatePrompts',
   'chooseImage',
+  'placeLocalImage',
   'setAspectRatio',
   'generateImages',
   'retryImage',

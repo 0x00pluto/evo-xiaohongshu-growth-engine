@@ -21,7 +21,7 @@ const { contentTypeFromPath, uploadAll } = uploadModule;
 const FILE_MAX_BYTES = 50 * 1024 * 1024;
 const FILL_MAX_IMAGES = 18;
 const FILL_MAX_TAGS = 10;
-const ALLOWED_TYPES = new Set(['image/png', 'image/webp', 'image/jpeg']);
+const ALLOWED_TYPES = new Set(['image/png', 'image/webp', 'image/jpeg', 'image/bmp']);
 
 /**
  * @typedef {{
@@ -104,7 +104,7 @@ function validateLocal(input) {
     }
     const contentType = contentTypeFromPath(abs);
     if (!contentType || !ALLOWED_TYPES.has(contentType)) {
-      return { ok: false, code: 'INVALID_BODY', message: '图片只要 png、jpg 或 webp' };
+      return { ok: false, code: 'INVALID_BODY', message: '图片只要 png、jpg、webp 或 bmp' };
     }
     images.push({ contentType, contentLength: st.size });
   }

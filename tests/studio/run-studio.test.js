@@ -40,6 +40,9 @@ test('本机服务的 loadLatest 在空目录返回空态', async () => {
     assert.match(noteHtml, /产品资料/);
     assert.match(noteHtml, /对标文案/);
     assert.match(noteHtml, /笔记内图数量/);
+    assert.match(noteHtml, /id="gallery-local-intake"/);
+    assert.match(noteHtml, /本地上传/);
+    assert.match(noteHtml, /aria-label="本地上传"/);
     assert.match(noteHtml, /我们的图/);
     assert.doesNotMatch(noteHtml, /只发头图/);
     assert.doesNotMatch(noteHtml, /让画面跟上/);

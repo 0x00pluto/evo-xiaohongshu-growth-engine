@@ -2678,3 +2678,114 @@ test('同风格下仅配图为空：拒绝且不抹封面全文', async () => {
   assert.equal(after.prompts.cover, coverBefore);
   assert.deepEqual(after.prompts.gallery, ['']);
 });
+
+test('placeLocalImage 把原图追加进内图槽，不改画面内容和封面', () => {
+  const root = tempDir();
+  const postsDir = path.join(root, 'posts');
+  const id = '20261022-150000';
+  const postDir = path.join(postsDir, id);
+  fs.mkdirSync(postDir, { recursive: true });
+  const coverBytes = Buffer.from('cover-bytes');
+  fs.writeFileSync(path.join(postDir, 'cover-1.png'), coverBytes);
+  fs.writeFileSync(path.join(postDir, 'draft.json'), `${JSON.stringify({
+    business: '内图',
+    galleryCount: 1,
+    aspectRatioLocked: '3:4',
+    draft: face,
+    prompts: {
+      cover: '封面词',
+      gallery: ['画面内容不要动'],
+      storyType: '',
+      look: '',
+      galleryLines: [],
+      galleryRoles: [],
+      style: '',
+      stale: false,
+      basis: null,
+    },
+    images: {
+      cover: { status: '成功', path: 'cover-1.png', selected: 1, versions: [{ path: 'cover-1.png', revisedAt: 1 }] },
+      gallery: [{ status: '生成中', path: '', selected: 0, revisedAt: 0, versions: [] }],
+    },
+  }, null, 2)}\n`);
+  fs.writeFileSync(path.join(postsDir, 'index.json'), `${JSON.stringify({
+    posts: [{ id, createdAt: '2026-10-22T15:00:00.000Z', updatedAt: '2026-10-22T15:00:00.000Z', title: '标题' }],
+  }, null, 2)}\n`);
+  const runner = createRunner({
+    postsDir,
+    promptsDir: tempDir(),
+    complete: async () => '{}',
+  });
+  const png = Buffer.alloc(24);
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  png.writeUInt32BE(13, 8);
+  png.write('IHDR', 12);
+  png.writeUInt32BE(4, 16);
+  png.writeUInt32BE(3, 20);
+  const pngUrl = `data:image/png;base64,${png.toString('base64')}`;
+  assert.equal(runner.placeLocalImage({ slot: 'gallery', index: 1, dataUrl: pngUrl }).ok, false);
+  assert.equal(runner.openPost({ id }).ok, true);
+  const busy = runner.placeLocalImage({ slot: 'gallery', index: 1, dataUrl: pngUrl });
+  assert.equal(busy.ok, false);
+  assert.equal(busy.message, '正在生成，请等这一轮结束');
+  assert.equal(fs.readdirSync(postDir).includes('gallery-01-1.png'), false);
+  const draft = JSON.parse(fs.readFileSync(path.join(postDir, 'draft.json'), 'utf8'));
+  draft.images.gallery[0].status = '空';
+  draft.images.gallery[0].attempts = 0;
+  draft.images.gallery[0].idempotencyKey = '20261022-150000:gallery-01:gen-1';
+  fs.writeFileSync(path.join(postDir, 'draft.json'), `${JSON.stringify(draft, null, 2)}\n`);
+  assert.equal(fs.readFileSync(path.join(postDir, 'cover-1.png')).equals(coverBytes), true);
+  const bad = runner.placeLocalImage({
+    slot: 'gallery',
+    index: 1,
+    dataUrl: `data:image/png;base64,${Buffer.from('not-an-image').toString('base64')}`,
+  });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.message, '只支持 JPEG、PNG、WebP、BMP');
+  assert.equal(fs.readdirSync(postDir).some((name) => name.startsWith('gallery-')), false);
+  const placed = runner.placeLocalImage({ slot: 'gallery', index: 1, dataUrl: pngUrl });
+  assert.equal(placed.ok, true);
+  const saved = runner.loadLatest();
+  assert.equal(saved.prompts.gallery[0], '画面内容不要动');
+  assert.equal(saved.prompts.cover, '封面词');
+  assert.equal(saved.aspectRatioLocked, '3:4');
+  assert.equal(saved.images.gallery[0].status, '成功');
+  assert.equal(saved.images.gallery[0].path, 'gallery-01-1.png');
+  assert.equal(saved.images.gallery[0].selected, 1);
+  assert.equal(saved.images.gallery[0].versions[0].aspectRatio, '4:3');
+  assert.equal(saved.images.gallery[0].versions[0].source, '上传');
+  assert.equal(saved.images.gallery[0].attempts, 1);
+  assert.equal(saved.images.gallery[0].idempotencyKey, '');
+  assert.equal(saved.schemaVersion, 1);
+  assert.equal(fs.readFileSync(path.join(postDir, 'gallery-01-1.png')).equals(png), true);
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  const again = runner.placeLocalImage({
+    slot: 'gallery',
+    index: 1,
+    dataUrl: `data:image/jpeg;base64,${jpeg.toString('base64')}`,
+  });
+  assert.equal(again.ok, true);
+  const mixed = runner.loadLatest();
+  assert.equal(mixed.images.gallery[0].path, 'gallery-01-2.jpg');
+  assert.equal(mixed.images.gallery[0].versions.length, 2);
+  assert.equal(mixed.images.gallery[0].versions[0].path, 'gallery-01-1.png');
+  assert.equal(mixed.images.gallery[0].versions[0].source, '上传');
+  assert.equal(mixed.images.gallery[0].versions[1].source, '上传');
+  assert.equal(mixed.prompts.gallery[0], '画面内容不要动');
+  assert.equal(fs.readFileSync(path.join(postDir, 'gallery-01-2.jpg')).equals(jpeg), true);
+  const coverPlaced = runner.placeLocalImage({ slot: 'cover', index: 0, dataUrl: pngUrl });
+  assert.equal(coverPlaced.ok, true);
+  const withCover = runner.loadLatest();
+  assert.equal(withCover.images.cover.path, 'cover-2.png');
+  assert.equal(withCover.images.cover.versions[0].path, 'cover-1.png');
+  assert.equal(withCover.images.cover.versions[0].source, '生成');
+  assert.equal(withCover.images.cover.versions[1].source, '上传');
+  assert.equal(withCover.images.gallery[0].path, 'gallery-01-2.jpg');
+  assert.equal(withCover.prompts.cover, '封面词');
+  assert.equal(withCover.prompts.gallery[0], '画面内容不要动');
+  assert.equal(fs.readFileSync(path.join(postDir, 'cover-1.png')).equals(coverBytes), true);
+  assert.equal(fs.readFileSync(path.join(postDir, 'cover-2.png')).equals(png), true);
+  const preview = runner.previewImage({ slot: 'gallery', index: 1 });
+  assert.match(preview.dataUrl, /^data:image\/jpeg;base64,/);
+  assert.equal(fs.readFileSync(path.join(postDir, 'cover-1.png')).equals(coverBytes), true);
+});

@@ -23,7 +23,8 @@ function contentTypeFromPath(filePath) {
   const ext = path.extname(filePath).toLowerCase();
   if (ext === '.png') return 'image/png';
   if (ext === '.webp') return 'image/webp';
-  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.bmp') return 'image/bmp';
+  if (ext === '.jpg' || ext === '.jpeg' || ext === '.jpe' || ext === '.jfif') return 'image/jpeg';
   return '';
 }
 
