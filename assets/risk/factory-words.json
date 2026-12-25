@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": "prd-00019 + feishu-xhs-forbidden-words + wiki-GD8pwc1SpifQ3gkz60fcPRM2n2g + prd-00021-replacements + prd-00025-gap-fill",
+  "source": "prd-00019 + feishu-xhs-forbidden-words + wiki-GD8pwc1SpifQ3gkz60fcPRM2n2g + prd-00021-replacements + prd-00025-gap-fill + prd-00028-intake",
   "scope": "xhs-note-visible-copy",
   "libraries": [
     {
@@ -3631,6 +3631,55 @@
       "severity": "不能发",
       "industry": "通用",
       "replacement": "改成可核对、无包办承诺的说法"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "评论区留下",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "把问题留在评论区交流，不留联系方式"
+    },
+    {
+      "libraryId": "banned",
+      "text": "抽奖换互动",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "把规则和内容本身写清楚"
+    },
+    {
+      "libraryId": "banned",
+      "text": "互动抽奖",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "把规则和内容本身写清楚"
+    },
+    {
+      "libraryId": "banned",
+      "text": "免费送福利",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "把可公开说明的活动信息写清楚"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "某果",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除其他平台代称，只谈本篇内容"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "某泡",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除其他平台代称，只谈本篇内容"
+    },
+    {
+      "libraryId": "offsite_traffic",
+      "text": "网址",
+      "severity": "不能发",
+      "industry": "通用",
+      "replacement": "删除站外链接引导"
     }
   ]
 }

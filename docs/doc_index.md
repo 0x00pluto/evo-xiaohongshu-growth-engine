@@ -30,8 +30,9 @@
 - `specs/prds/prd-00023-xhs-empty-note-fetch.md`: 对标笔记取料用用户粘贴原串；缓存与入库仍按短 explore 链；来源飞书 20261118_0025；工程 accepted
 - `specs/prds/prd-00024-publish-note.md`: 成稿与以前的笔记加「发布笔记」；插件编排 create→七牛直传→ready；短链按内容哈希与两小时过期复用；弹框出二维码；工程 partial
 - `docs/references/xhs-platform-forbidden-words.md`: 飞书《小红书平台违禁词》镜像；维护出厂危险词对照用；不进插件包
-- `docs/references/xhs-violation-case-notes.md`: 飞书《实操总结违规词与违规点》镜像（修订 179）；含 2026-12 线下活动导流与互关审核回执；维护出厂危险词与 AI 复查对照用；不进插件包
+- `docs/references/xhs-violation-case-notes.md`: 飞书《实操总结违规词与违规点》镜像（修订 217）；含 2026-12 线下活动导流、互关审核回执与「某果、某泡」外部平台限流；维护出厂危险词与 AI 复查对照用；不进插件包
 - `specs/prds/prd-00025-danger-word-gap-fill.md`: 危险词查漏补缺；xhs-check 整句/同窗组合 + 飞书 179 互关已私等闭集；工程 accepted（R0）
+- `specs/prds/prd-00028-danger-word-intake.md`: 对照飞书 20261208_0031 审核截图与实操总结修订 217，只补尚未入库的整句危险词；过宽单词不单独入库；工程 accepted（R0）
 - `specs/prds/prd-00026-inner-image-local-replace.md`: 写笔记点内图出小上传框；拖入、粘贴或本机选择放进这一槽并成为当前版本；封面与改张数不做；来源飞书 20261215_0036
 - `docs/DESIGN.md`: 页侧视觉事实源（HTML、Alpine、daisyUI 5；配色为 Cal 色板；页头默认 text-xl / py-3；写笔记 / 以前的笔记 / 资料库同档；以前的笔记约 8 列竖卡墙与小红书式详情浮层；成稿底栏复制次、发布笔记主；卡墙悬停发布；发布浮层 image-scan 加载与笔记发布链接大码；笔记页比例/风格/画面内容/我们的图同款展开条、预览画框跟有效比例、风格格 contain、封面和内图上方浮着上传和复制，可挡住图片序号、不进画面，可放本机图；顶栏首图数量 1、内页 − n +；危险词/AI 文内红标浮窗改词、查危险词勾选不立刻查与缓存 toast；笔记页 JS 按 pages/note/ mixin、宿主按 src/one-post/runner/ 分域；排版含壳与侧栏 Lucide 图标/大屏收起、间距、两屏和手机框；等待用 Lottie 浮层；错误/短反馈用 toast（感叹号 error / 绿对勾 success + 出入场），禁无图标纯字条与页顶赤裸 text-error；要发什么紧凑贴底 CTA、无人设目的说明书；对标文案/产品资料库同风格 6 列竖卡；资料库末尾对标笔记卡墙与详情浮层、反复学比较徽标；加一条产品资料卡墙选库或写新、满 5 隐藏加号；新建风格/我们的图先出虚线上传框；新建含对标笔记进料；学风格用 image-scan + 轮播人话）；改外观前先读
 - `docs/references/xhs-prompt-taxonomy.md`: 人设×目的×形式提示词分类与组合校验原文，供操作台释义与写稿对照

@@ -255,6 +255,59 @@ test('prd-00025 同窗组合：两侧才报，单侧与否定不报', () => {
   assert.equal(negated.hits.filter((item) => item.reason === '福利和催促一起出现').length, 0);
 });
 
+test('prd-00028 闭集：截图整句与修订 217 说法', () => {
+  const result = checkRiskText({
+    fields: [{
+      id: 'body',
+      text: '想了解活动详情，评论区留下。抽奖换互动、互动抽奖、免费送福利都不要写。也别提某果某泡和网址。',
+    }],
+    libraryIds: ['offsite_traffic', 'banned'],
+    factoryWords: factory.words,
+    libraries: factory.libraries,
+  });
+  assert.equal(result.status, 'hits');
+  for (const text of ['评论区留下', '抽奖换互动', '互动抽奖', '免费送福利', '某果', '某泡', '网址']) {
+    const hit = result.hits.find((item) => item.text === text);
+    assert.ok(hit, text);
+    assert.equal(hit.severity, '不能发');
+    assert.ok(String(hit.replacement || '').trim(), text);
+  }
+  assert.equal(result.hits.filter((item) => item.text === '评论').length, 0);
+});
+
+test('prd-00028 评论区留下优先于评论', () => {
+  const result = checkRiskText({
+    fields: [{ id: 'body', text: '想了解活动详情，评论区留下' }],
+    libraryIds: ['offsite_traffic', 'banned'],
+    factoryWords: factory.words,
+    libraries: factory.libraries,
+  });
+  assert.equal(result.status, 'hits');
+  assert.equal(result.hits.length, 1);
+  assert.equal(result.hits[0].text, '评论区留下');
+  assert.equal(result.hits[0].severity, '不能发');
+});
+
+test('prd-00028 过宽单词不因本期闭集误伤', () => {
+  const lottery = checkRiskText({
+    fields: [{ id: 'body', text: '这篇只讨论抽奖规则是否写清楚' }],
+    libraryIds: ['offsite_traffic', 'banned'],
+    factoryWords: factory.words,
+    libraries: factory.libraries,
+  });
+  assert.equal(lottery.hits.filter((item) => item.text === '抽奖').length, 0);
+  assert.equal(lottery.hits.filter((item) => item.text === '抽奖换互动').length, 0);
+  assert.equal(lottery.hits.filter((item) => item.text === '互动抽奖').length, 0);
+
+  const invite = checkRiskText({
+    fields: [{ id: 'body', text: '这里解释邀请码是什么意思' }],
+    libraryIds: ['offsite_traffic'],
+    factoryWords: factory.words,
+    libraries: factory.libraries,
+  });
+  assert.equal(invite.status, 'no_hit');
+});
+
 test('prd-00025 同窗组合：跨字段标题福利+正文催促', () => {
   const result = checkRiskText({
     fields: [
