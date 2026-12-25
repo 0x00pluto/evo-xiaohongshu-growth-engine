@@ -23,6 +23,22 @@ const { toQrDataUrl } = qrModule;
 const IMAGES_INCOMPLETE_MESSAGE = '把每一张图片都补全';
 
 /**
+ * 发布只带封面和当前可见内图。隐藏尾槽仍留在稿里，但不进指纹和上传路径。
+ * @param {import('../../draft/store').DraftState} state
+ * @returns {{ cover?: { path?: string; status?: string }; gallery: Array<{ path?: string; status?: string }> }}
+ */
+function visiblePublishImages(state) {
+  const galleryCount = Number(state && state.galleryCount);
+  const expected = Number.isInteger(galleryCount) && galleryCount >= 0 ? galleryCount : 0;
+  const images = state && state.images ? state.images : { cover: undefined, gallery: [] };
+  const gallery = Array.isArray(images.gallery) ? images.gallery.slice(0, expected) : [];
+  return {
+    cover: images.cover,
+    gallery,
+  };
+}
+
+/**
  * @param {import('./context').RunnerCtx} ctx
  */
 function attachPublishNote(ctx) {
@@ -66,8 +82,9 @@ function attachPublishNote(ctx) {
       return { ok: false, code: 'INVALID_BODY', message: IMAGES_INCOMPLETE_MESSAGE };
     }
 
-    const absPaths = resolveAbsImagePaths(postDir, state.images);
-    const imageFingerprints = collectImageFingerprints(postDir, state.images);
+    const publishImages = visiblePublishImages(state);
+    const absPaths = resolveAbsImagePaths(postDir, publishImages);
+    const imageFingerprints = collectImageFingerprints(postDir, publishImages);
     const existing = state.publishFill && state.publishFill.url
       ? state.publishFill
       : null;
@@ -132,4 +149,5 @@ function attachPublishNote(ctx) {
 
 module.exports = {
   attachPublishNote,
+  visiblePublishImages,
 };

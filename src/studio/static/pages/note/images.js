@@ -22,12 +22,20 @@ window.createNoteImages = function createNoteImages() {
     localIntakeDragOver: false,
     localIntakeBusy: false,
 
-    // 表单里的张数是下一次「写成笔记」要用的。笔记上的槽位跟上次写成的结果走。
-    committedGalleryCount() {
-      const basisCount = this.prompts && this.prompts.basis ? Number(this.prompts.basis.galleryCount) : NaN;
-      if (Number.isInteger(basisCount) && basisCount >= 0 && basisCount <= 9) return basisCount;
+    // 图片条只认当前可见张数，不跟上次套词时的 basis 走。
+    visibleGalleryCount() {
       const count = Number(this.galleryCount);
-      return Number.isInteger(count) && count > 0 ? count : 0;
+      return Number.isInteger(count) && count >= 0 && count <= 9 ? count : 0;
+    },
+    canChangeGalleryCount() {
+      return Boolean(
+        this.hostReady
+        && this.postId
+        && this.draft
+        && !this.job.running
+        && !this.publishBusy
+        && !this.pendingCall
+      );
     },
     syncSlots() {
       const cover = this.images.cover || { status: '空', path: '' };
@@ -38,7 +46,7 @@ window.createNoteImages = function createNoteImages() {
         image: cover,
         prompt: String((this.editor && this.editor.cover) || ''),
       }];
-      const total = this.committedGalleryCount();
+      const total = this.visibleGalleryCount();
       for (let index = 1; index <= total; index += 1) {
         const image = (this.images.gallery && this.images.gallery[index - 1]) || { status: '空', path: '' };
         const prompt = (this.editor && this.editor.gallery && this.editor.gallery[index - 1]) || '';
@@ -51,6 +59,44 @@ window.createNoteImages = function createNoteImages() {
         });
       }
       this.slots = slots;
+      if (!slots.some((item) => this.promptKey(item) === this.activeKey)) {
+        const last = slots[slots.length - 1];
+        this.activeKey = last ? this.promptKey(last) : 'cover-0';
+      }
+    },
+    async addGallerySlot() {
+      if (!this.canChangeGalleryCount()) return;
+      const current = this.visibleGalleryCount();
+      if (current >= 9) return;
+      this.pendingCall = true;
+      try {
+        const result = await this.call('setGalleryCount', { galleryCount: current + 1 });
+        if (this.noteRejection(result)) return;
+        this.applyServer(result);
+        this.activeKey = `gallery-${current + 1}`;
+        this.syncSlots();
+        await this.loadPreviews();
+      } finally {
+        this.pendingCall = false;
+      }
+    },
+    async removeGallerySlot() {
+      if (!this.canChangeGalleryCount()) return;
+      const current = this.visibleGalleryCount();
+      if (current <= 0) return;
+      this.pendingCall = true;
+      try {
+        const result = await this.call('setGalleryCount', { galleryCount: current - 1 });
+        if (this.noteRejection(result)) return;
+        this.applyServer(result);
+        if (this.activeKey === `gallery-${current}`) {
+          this.activeKey = current - 1 > 0 ? `gallery-${current - 1}` : 'cover-0';
+        }
+        this.syncSlots();
+        await this.loadPreviews();
+      } finally {
+        this.pendingCall = false;
+      }
     },
     promptKey(item) {
       return `${item.slot}-${item.index}`;

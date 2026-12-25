@@ -43,6 +43,13 @@ test('本机服务的 loadLatest 在空目录返回空态', async () => {
     assert.match(noteHtml, /id="gallery-local-intake"/);
     assert.match(noteHtml, /本地上传/);
     assert.match(noteHtml, /aria-label="本地上传"/);
+    assert.match(noteHtml, /首图数量/);
+    assert.match(noteHtml, /内页图片数量/);
+    assert.match(noteHtml, /aria-label="加一张"/);
+    assert.match(noteHtml, /aria-label="少一张"/);
+    assert.doesNotMatch(noteHtml, /remove-gallery-confirm-modal/);
+    assert.doesNotMatch(noteHtml, /确认减少一张内图/);
+    assert.doesNotMatch(noteHtml, /lucide:minus/);
     assert.match(noteHtml, /我们的图/);
     assert.doesNotMatch(noteHtml, /只发头图/);
     assert.doesNotMatch(noteHtml, /让画面跟上/);

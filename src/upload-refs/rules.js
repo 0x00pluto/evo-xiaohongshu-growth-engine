@@ -158,7 +158,7 @@ function normalizePicks(raw, galleryCount) {
     ? size
     : base.gallery.length;
   while (base.gallery.length < count) base.gallery.push(emptySlotPick());
-  if (base.gallery.length > count) base.gallery = base.gallery.slice(0, count);
+  // 减张只藏末尾，勾选要留着，加回来才能原样恢复。
   return base;
 }
 

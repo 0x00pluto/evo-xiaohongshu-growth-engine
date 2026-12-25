@@ -29,7 +29,7 @@ const aspectModule = require('../../image/aspect');
 /** @type {typeof import('./constants')} */
 const constantsModule = require('./constants');
 
-const { formatPost } = validateModule;
+const { formatPost, validateGalleryCount } = validateModule;
 const { errorCode } = modelErrorModule;
 const {
   composeImagePrompt,
@@ -40,6 +40,7 @@ const {
 const { createStore, nextImageFile } = storeModule;
 const { hasPost, indexEntry } = postsModule;
 const {
+  applyGalleryCount,
   applyPromptEdits,
   copyIsStale,
   errorMessage,
@@ -47,6 +48,7 @@ const {
   promptsBlockReason,
   requestedSlot,
   slotBlockReason,
+  slotPromptText,
 } = helpersModule;
 const { createDraftInternals } = sharedModule;
 const { createPromptPipeline } = promptsModule;
@@ -70,6 +72,7 @@ function attachDraftImages(ctx) {
   const {
     busy,
     generateImage,
+    loadLatest,
     markJobFailed,
     postsDir,
     promptsDir,
@@ -83,6 +86,7 @@ function attachDraftImages(ctx) {
   const {
     commitPrompts,
     extractAllScenes,
+    fillOneGalleryPrompt,
     producePrompts,
     promptWorkKind,
     tryRestylePrompts,
@@ -425,6 +429,10 @@ function attachDraftImages(ctx) {
           });
           commitPrompts(face, galleryCount, produced, true);
         }
+      } else if (only.slot === 'gallery' && !slotPromptText(state, only)) {
+        // 已套词的空槽只补这一张，其它槽的画面和图片不动。
+        setJobRunning('定画面');
+        await fillOneGalleryPrompt(face, only.index, look || stampedLook);
       }
       await runImages(only);
     } catch (err) {
@@ -442,7 +450,7 @@ function attachDraftImages(ctx) {
       return { ok: false, message: '没有这一篇' };
     }
     const state = ctx.store.read();
-    const kind = promptWorkKind(state, requestedLook || '');
+    const kind = promptWorkKind(state, requestedLook || '', only);
     state.job = {
       running: true,
       step: kind === 'plan'
@@ -627,7 +635,10 @@ function attachDraftImages(ctx) {
       pushImage('cover', String(state.images.cover.path));
     }
     const gallery = state.images && Array.isArray(state.images.gallery) ? state.images.gallery : [];
-    for (let index = 0; index < gallery.length; index += 1) {
+    const visible = Number.isInteger(state.galleryCount) && state.galleryCount >= 0
+      ? state.galleryCount
+      : 0;
+    for (let index = 0; index < visible && index < gallery.length; index += 1) {
       const slot = gallery[index];
       if (!slot || !slot.path) continue;
       pushImage(`gallery-${index + 1}`, String(slot.path));
@@ -643,6 +654,23 @@ function attachDraftImages(ctx) {
       images,
       imagesComplete: postsModule.arePublishImagesComplete(postDir, state),
     };
+  }
+
+  /**
+   * 改可见内图张数。忙时拒绝，不改稿。
+   * @param {Record<string, unknown>} payload
+   */
+  function setGalleryCount(payload) {
+    if (!ctx.store) return { ok: false, message: '没有这一篇' };
+    if (ctx.lock) return busy();
+    const state = ctx.store.read();
+    if (state.job && state.job.running) return busy();
+    const source = payload && typeof payload === 'object' ? payload : {};
+    const count = validateGalleryCount(source.galleryCount);
+    if (!count.ok) return count;
+    applyGalleryCount(state, count.galleryCount);
+    ctx.store.write(state);
+    return loadLatest();
   }
 
   /**
@@ -679,7 +707,11 @@ function attachDraftImages(ctx) {
       files.push(String(state.images.cover.path));
     }
     const gallery = state.images && Array.isArray(state.images.gallery) ? state.images.gallery : [];
-    for (const slot of gallery) {
+    const visible = Number.isInteger(state.galleryCount) && state.galleryCount >= 0
+      ? state.galleryCount
+      : 0;
+    for (let index = 0; index < visible && index < gallery.length; index += 1) {
+      const slot = gallery[index];
       if (!slot || !slot.path) continue;
       files.push(String(slot.path));
     }
@@ -710,6 +742,7 @@ function attachDraftImages(ctx) {
     revealImage,
     revealPost,
     retryImage,
+    setGalleryCount,
   };
 }
 

@@ -10,6 +10,7 @@ const {
   occupiesSubject,
   addUploadRefToAllPicks,
   emptyPicks,
+  normalizePicks,
   normalizeSlotPick,
   normalizeUploadRefs,
   pickAllUploadRefs,
@@ -132,6 +133,19 @@ test('删除上传参考时清掉所有槽位勾选与覆盖句', () => {
   assert.equal(next.cover.overrides.b, '也勾');
   assert.deepEqual(next.gallery[0].materialIds, []);
   assert.deepEqual(next.gallery[1].materialIds, ['b']);
+});
+
+test('减张后尾部勾选仍留着，加回来不被裁掉', () => {
+  const picks = normalizePicks({
+    cover: { materialIds: ['a'], overrides: {} },
+    gallery: [
+      { materialIds: ['a'], overrides: {} },
+      { materialIds: ['b'], overrides: { b: '第二张' } },
+    ],
+  }, 1);
+  assert.equal(picks.gallery.length, 2);
+  assert.deepEqual(picks.gallery[1].materialIds, ['b']);
+  assert.equal(picks.gallery[1].overrides.b, '第二张');
 });
 
 test('勾选顺序决定 selectedUploadRefs 顺序', () => {

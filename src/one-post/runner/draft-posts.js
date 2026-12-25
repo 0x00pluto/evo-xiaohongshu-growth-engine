@@ -15,7 +15,7 @@ const sharedModule = require('./draft-shared');
 const { validateGalleryCount } = validateModule;
 const { isArticleType, isPersonaType } = fillModule;
 const { hasPost, listPosts } = postsModule;
-const { applyPromptEdits } = helpersModule;
+const { applyGalleryCount, applyPromptEdits } = helpersModule;
 const { createDraftInternals } = sharedModule;
 
 /**
@@ -97,7 +97,7 @@ function attachDraftPosts(ctx) {
     if (source.galleryCount != null) {
       const count = validateGalleryCount(source.galleryCount);
       if (!count.ok) return count;
-      state.galleryCount = count.galleryCount;
+      applyGalleryCount(state, count.galleryCount);
     }
     applyDraftText(state, source);
     applyPromptText(state, source);

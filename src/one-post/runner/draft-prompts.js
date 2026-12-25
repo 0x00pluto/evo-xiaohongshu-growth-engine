@@ -40,12 +40,15 @@ const {
   storyPromptName,
 } = fillModule;
 const {
+  applyGalleryCount,
   copyIsStale,
   errorMessage,
+  galleryRoleForNewSlot,
   hasStampedPrompts,
   isPlanRetryableError,
   isSceneRetryableError,
   sceneLengthFromError,
+  slotPromptText,
 } = helpersModule;
 const { createDraftInternals } = sharedModule;
 
@@ -216,15 +219,19 @@ function createPromptPipeline(ctx) {
     if (!ctx.store) return;
     const state = ctx.store.read();
     const nextFace = { ...face, coverLine: produced.coverLine };
+    const prevGallery = Array.isArray(state.prompts.gallery) ? state.prompts.gallery : [];
+    const prevLines = Array.isArray(state.prompts.galleryLines) ? state.prompts.galleryLines : [];
+    const prevRoles = Array.isArray(state.prompts.galleryRoles) ? state.prompts.galleryRoles : [];
     state.draft = nextFace;
     state.galleryCount = galleryCount;
     state.prompts = {
       cover: produced.cover,
       storyType: produced.storyType,
       look: produced.look,
-      gallery: produced.gallery,
-      galleryLines: produced.galleryLines,
-      galleryRoles: produced.galleryRoles,
+      // 可见槽按这次策划写回；隐藏尾槽留着，加回来画面还在。
+      gallery: produced.gallery.concat(prevGallery.slice(galleryCount)),
+      galleryLines: produced.galleryLines.concat(prevLines.slice(galleryCount)),
+      galleryRoles: produced.galleryRoles.concat(prevRoles.slice(galleryCount)),
       style: produced.style,
       stale: false,
       basis: basisFrom(nextFace, galleryCount, state.coverLineSpecified),
@@ -255,7 +262,10 @@ function createPromptPipeline(ctx) {
       : '';
     if (!oldLook || !isAlbum(oldLook, promptsDir, userAlbumsDir)) return null;
     if (!isAlbum(newLook, promptsDir, userAlbumsDir)) return null;
-    const slots = [state.prompts.cover, ...state.prompts.gallery];
+    const visibleGallery = Array.isArray(state.prompts.gallery)
+      ? state.prompts.gallery.slice(0, state.galleryCount)
+      : [];
+    const slots = [state.prompts.cover, ...visibleGallery];
     if (slots.length !== state.galleryCount + 1) return null;
     /** @type {{ scene: string; frame: import('../../prompts/album/frame').CopyFrame }[]} */
     const decoded = [];
@@ -284,7 +294,9 @@ function createPromptPipeline(ctx) {
         coverLine: displayLines[0],
         gallery: rendered.slice(1).map((item) => item.prompt),
         galleryLines: displayLines.slice(1),
-        galleryRoles: state.prompts.galleryRoles,
+        galleryRoles: Array.isArray(state.prompts.galleryRoles)
+          ? state.prompts.galleryRoles.slice(0, state.galleryCount)
+          : [],
         style: rendered[0].style,
       };
     } catch {
@@ -293,16 +305,55 @@ function createPromptPipeline(ctx) {
   }
 
   /**
+   * 只给一张空内图补画面，不改封面和其它槽。
+   * @param {DraftFace} face
+   * @param {number} index
+   * @param {string} albumLook
+   */
+  async function fillOneGalleryPrompt(face, index, albumLook) {
+    if (!ctx.store) throw new Error('没有这一篇');
+    const state = ctx.store.read();
+    const galleryCount = state.galleryCount;
+    if (!Number.isInteger(index) || index < 1 || index > galleryCount) {
+      throw new Error('没有这一张');
+    }
+    const only = /** @type {{ slot: 'gallery'; index: number }} */ ({ slot: 'gallery', index });
+    if (slotPromptText(state, only)) return;
+    const produced = await producePrompts(face, galleryCount, albumLook, {
+      keepStoryType: state.prompts.storyType,
+    });
+    const prompt = produced.gallery[index - 1];
+    if (!prompt) throw new Error('这一张的画面是空的');
+    const next = ctx.store.read();
+    applyGalleryCount(next, galleryCount);
+    next.prompts.gallery[index - 1] = prompt;
+    next.prompts.galleryLines[index - 1] = produced.galleryLines[index - 1] || '';
+    next.prompts.galleryRoles[index - 1] = galleryRoleForNewSlot(next, index, galleryCount);
+    if (!next.prompts.look) next.prompts.look = produced.look;
+    if (!next.prompts.storyType) next.prompts.storyType = produced.storyType;
+    if (!next.prompts.style) next.prompts.style = produced.style;
+    ctx.store.write(next);
+  }
+
+  /**
    * @param {DraftState} state
    * @param {string} requestedLook
+   * @param {{ slot: 'cover' | 'gallery'; index: number }} [only]
    * @returns {'plan' | 'restyle' | 'draw'}
    */
-  function promptWorkKind(state, requestedLook) {
+  function promptWorkKind(state, requestedLook, only) {
     const stampedLook = state.prompts && typeof state.prompts.look === 'string'
       ? state.prompts.look.trim()
       : '';
     const look = requestedLook || stampedLook;
     if (!hasStampedPrompts(state) || copyIsStale(state)) return 'plan';
+    if (
+      only
+      && only.slot === 'gallery'
+      && !slotPromptText(state, { slot: 'gallery', index: only.index })
+    ) {
+      return 'plan';
+    }
     if (!look || look === stampedLook) return 'draw';
     return tryRestylePrompts(state, look) ? 'restyle' : 'plan';
   }
@@ -310,6 +361,7 @@ function createPromptPipeline(ctx) {
   return {
     commitPrompts,
     extractAllScenes,
+    fillOneGalleryPrompt,
     producePrompts,
     promptWorkKind,
     tryRestylePrompts,

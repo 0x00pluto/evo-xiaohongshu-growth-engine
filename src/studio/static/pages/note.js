@@ -621,6 +621,11 @@ function notePage() {
       }
       this.errors.galleryCount = '';
       this.phase = 'materials';
+      if (this.draft && this.postId) {
+        const result = await this.call('setGalleryCount', { galleryCount: count });
+        if (this.noteRejection(result)) return;
+        this.applyServer(result);
+      }
       await this.persist();
     },
   };

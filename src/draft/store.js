@@ -555,6 +555,7 @@ function normalize(raw, promptsDir, userAlbumsDir) {
     gallery: Array.isArray(images.gallery) ? images.gallery.map((slot) => normalizeSlot(slot)) : [],
   };
   base.uploadRefs = readUploadRefsFromDraft(source);
+  // 勾选按可见张数补齐，超出的隐藏尾槽原样留下，加回来才能恢复。
   base.picks = normalizePicks(source.picks, base.galleryCount);
   base.billing = normalizeBilling(source.billing);
   const lockedRaw = source.aspectRatioLocked;

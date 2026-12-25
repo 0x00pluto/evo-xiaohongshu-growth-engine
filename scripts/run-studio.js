@@ -56,6 +56,7 @@ const METHODS = new Set([
   'generatePrompts',
   'chooseImage',
   'placeLocalImage',
+  'setGalleryCount',
   'setAspectRatio',
   'generateImages',
   'retryImage',

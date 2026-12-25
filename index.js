@@ -273,6 +273,12 @@ module.exports = {
       /**
        * @param {unknown} payload
        */
+      setGalleryCount(payload) {
+        return runner.setGalleryCount(asObject(payload));
+      },
+      /**
+       * @param {unknown} payload
+       */
       setAspectRatio(payload) {
         return runner.setAspectRatio(asObject(payload));
       },

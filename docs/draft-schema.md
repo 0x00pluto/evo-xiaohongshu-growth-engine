@@ -46,12 +46,12 @@ JSON 解析失败另说：`read` 当成空稿返回；`write` 不把坏文件当
 | `articleType` | 目的：`种草` / `引流` / `涨粉` / `曝光` / `搜索` / `转化`。认不出时写成 `涨粉` |
 | `persona` | 人设：`素人` / `KOC` / `达人` / `官号` / `创始人` / `店主` / `员工`。认不出时写成 `素人` |
 | `coverLineSpecified` | 指定的封面句 |
-| `galleryCount` | 内图张数，0 到 9 的整数。认不出时写成 1 |
+| `galleryCount` | 当前可见内图张数，0 到 9 的整数。认不出时写成 1。减张只改这个数，`images.gallery` / `prompts.gallery*` / `picks.gallery` 里多出来的尾槽仍留在数组里，加回来按原下标恢复 |
 | `draft` | 成稿。没有则是 `null`。有则是 `title` / `body` / `topics` / `coverLine` |
 | `prompts` | 画面提示词，见下 |
 | `images` | `cover` 一个槽，`gallery` 槽数组 |
 | `uploadRefs` | 我们的图。每条 `id` / `fileName` / `usage`，可带 `libraryId` |
-| `picks` | 哪些我们的图勾进哪一张。`cover` 与 `gallery` 各是 `{ materialIds, overrides }` |
+| `picks` | 哪些我们的图勾进哪一张。`cover` 与 `gallery` 各是 `{ materialIds, overrides }`。读回时按可见张数补齐，不裁掉隐藏尾槽的勾选 |
 | `billing` | `copy` / `promptsPlan` / `promptsScenes`，非负整数，认不出当 0 |
 | `job` | `running` / `step` / `error` |
 | `schemaVersion` | 1 |

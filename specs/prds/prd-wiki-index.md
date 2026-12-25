@@ -30,3 +30,4 @@
 | 00024 | `specs/prds/prd-00024-publish-note.md` | 成稿与以前的笔记加「发布笔记」；插件编排填入小红书；短链按哈希与两小时过期复用；工程 partial |
 | 00025 | `specs/prds/prd-00025-danger-word-gap-fill.md` | 对照 xhs-check 与飞书实操总结修订 179，只补整句导流、同窗组合与互关/已私等漏检；不整包搬视频与发后；工程 accepted |
 | 00026 | `specs/prds/prd-00026-inner-image-local-replace.md` | 封面和内图可从悬停按钮放本机图，成为当前版本；草稿 schemaVersion 1，版本 source 区分生成和上传；改张数不做；来源飞书 20261215_0036；工程 accepted |
+| 00027 | `specs/prds/prd-00027-note-inner-image-count.md` | 「这篇笔记」可加减内图；加一张出空槽或恢复隐藏尾槽，少一张只藏末尾；合并飞书 20261215_0037 与 20261216_0038；工程 partial |

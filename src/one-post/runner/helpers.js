@@ -7,10 +7,13 @@ const modelErrorModule = require('../model-error');
 const fillModule = require('../../prompts/fill');
 /** @type {typeof import('../../draft/validate')} */
 const validateModule = require('../../draft/validate');
+/** @type {typeof import('../../upload-refs/rules')} */
+const uploadRefRules = require('../../upload-refs/rules');
 
 const { formatModelError } = modelErrorModule;
 const { embedEditablePrompt, extractEditablePrompt } = fillModule;
 const { basisEqual, basisFrom } = validateModule;
+const { emptySlotPick } = uploadRefRules;
 
 /**
  * @typedef {import('../../draft/store').DraftState} DraftState
@@ -191,9 +194,81 @@ function slotBlockReason(state, only, requestedLook) {
     const look = typeof requestedLook === 'string' ? requestedLook.trim() : '';
     // 换了风格：空槽交给定画面 / 重套，不能卡在「这一张是空的」。
     if (look && stampedLook && look !== stampedLook) return '';
+    // 已套词后新加的空内图：刷新只补这一张，不能先拦成「画面内容是空的」。
+    if (only.slot === 'gallery') return '';
     return slotEmptyContentMessage(only);
   }
   return '';
+}
+
+/**
+ * @returns {import('../../draft/store').ImageSlot}
+ */
+function emptyImageSlot() {
+  return {
+    status: '空',
+    path: '',
+    selected: 0,
+    revisedAt: 0,
+    versions: [],
+    attempts: 0,
+    idempotencyKey: '',
+  };
+}
+
+/**
+ * 新空槽的角色：对比风一律 contrast；否则最后一张 summary，其余 point。
+ * 已有槽的角色不改。
+ * @param {DraftState} state
+ * @param {number} index
+ * @param {number} galleryCount
+ * @returns {string}
+ */
+function galleryRoleForNewSlot(state, index, galleryCount) {
+  const storyType = state.prompts && typeof state.prompts.storyType === 'string'
+    ? state.prompts.storyType.trim()
+    : '';
+  if (storyType === 'contrast') return 'contrast';
+  return index === galleryCount ? 'summary' : 'point';
+}
+
+/**
+ * 改可见内图张数。减张只改 galleryCount，尾槽的图、画面、勾选都留着。
+ * 加张若尾部已有槽则只加回张数，否则追加空槽。
+ * @param {DraftState} state
+ * @param {number} galleryCount
+ */
+function applyGalleryCount(state, galleryCount) {
+  const count = galleryCount;
+  const images = Array.isArray(state.images.gallery) ? state.images.gallery.slice() : [];
+  const prompts = Array.isArray(state.prompts.gallery) ? state.prompts.gallery.slice() : [];
+  const lines = Array.isArray(state.prompts.galleryLines) ? state.prompts.galleryLines.slice() : [];
+  const roles = Array.isArray(state.prompts.galleryRoles) ? state.prompts.galleryRoles.slice() : [];
+  const picks = state.picks && Array.isArray(state.picks.gallery)
+    ? state.picks.gallery.slice()
+    : [];
+  while (images.length < count) images.push(emptyImageSlot());
+  while (prompts.length < count) prompts.push('');
+  while (lines.length < count) lines.push('');
+  while (roles.length < count) {
+    const index = roles.length + 1;
+    roles.push(galleryRoleForNewSlot(state, index, count));
+  }
+  while (picks.length < count) picks.push(emptySlotPick());
+  state.images.gallery = images;
+  state.prompts.gallery = prompts;
+  state.prompts.galleryLines = lines;
+  state.prompts.galleryRoles = roles;
+  if (!state.picks) {
+    state.picks = { cover: emptySlotPick(), gallery: picks };
+  } else {
+    state.picks.gallery = picks;
+  }
+  state.galleryCount = count;
+  // 只改张数时同步 basis，避免被当成文案过期而整套重定画面。
+  if (state.prompts && state.prompts.basis) {
+    state.prompts.basis = { ...state.prompts.basis, galleryCount: count };
+  }
 }
 
 /**
@@ -230,10 +305,6 @@ function applyPromptEdits(state, payload) {
   }
 }
 
-/**
- * @param {RunnerOptions} options
- */
-
 module.exports = {
   errorMessage,
   isSceneLengthError,
@@ -250,4 +321,6 @@ module.exports = {
   slotBlockReason,
   editorFromState,
   applyPromptEdits,
+  applyGalleryCount,
+  galleryRoleForNewSlot,
 };

@@ -30,7 +30,7 @@ test('桥把 onePost 的方法登记到宿主', () => {
     'deleteLibraryReferenceDoc', 'getAlbumDetail',
     'learnAlbum', 'commitAlbum', 'updateAlbumPrompt', 'discardAlbum', 'deleteAlbum',
     'openPost', 'startNew', 'saveEditor', 'generateDraft', 'generatePrompts',
-    'chooseImage', 'placeLocalImage', 'generateImages', 'retryImage', 'previewImage', 'previewPostCover', 'previewHistoryPost',
+    'chooseImage', 'placeLocalImage', 'setGalleryCount', 'generateImages', 'retryImage', 'previewImage', 'previewPostCover', 'previewHistoryPost',
     'previewAlbumSample',
     'revealImage', 'revealPost', 'addUploadRef', 'updateUploadRefUsage', 'deleteUploadRef', 'setSlotPick',
     'previewUploadRef', 'previewLibraryUploadRef', 'draftUploadRefUsage', 'saveUploadRefToLibrary',

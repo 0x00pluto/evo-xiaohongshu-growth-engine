@@ -1349,8 +1349,10 @@ test('不带槽位不能生图，再抽只换这一张', async () => {
   });
   assert.equal(cleared.ok, true);
   const emptyGallery = await runner.generateImages({ slot: 'gallery', index: 1 });
-  assert.equal(emptyGallery.ok, false);
-  assert.equal(emptyGallery.message, '配图 1 的画面内容是空的');
+  assert.equal(emptyGallery.ok, true, emptyGallery.message || '空内图应只补这一张');
+  const refilled = await untilIdle(runner);
+  assert.ok(String(refilled.prompts.gallery[0] || '').trim());
+  assert.equal(refilled.prompts.cover, first.prompts.cover);
   assert.equal(runner.loadLatest().prompts.cover, first.prompts.cover);
   const coverStill = await runner.generateImages({
     slot: 'cover',
@@ -2643,7 +2645,7 @@ test('basis 还在但画面内容全空：同风格再画也会定画面', async
   assert.equal(done.images.cover.status, '成功');
 });
 
-test('同风格下仅配图为空：拒绝且不抹封面全文', async () => {
+test('同风格下仅配图为空：只补这一张且不抹封面全文', async () => {
   const root = tempDir();
   const promptsDir = path.join(root, 'prompts');
   writePrompts(promptsDir);
@@ -2666,17 +2668,16 @@ test('同风格下仅配图为空：拒绝且不抹封面全文', async () => {
   runner.saveEditor({
     prompts: { cover: coverBefore, gallery: [''] },
   });
-  const rejected = await runner.generateImages({
+  const started = await runner.generateImages({
     slot: 'gallery',
     index: 1,
     look: ALBUM_MAGAZINE,
     promptEdits: { cover: '', gallery: [''] },
   });
-  assert.equal(rejected.ok, false);
-  assert.equal(rejected.message, '配图 1 的画面内容是空的');
-  const after = runner.loadLatest();
+  assert.equal(started.ok, true, started.message || '空内图应只补这一张');
+  const after = await untilIdle(runner);
   assert.equal(after.prompts.cover, coverBefore);
-  assert.deepEqual(after.prompts.gallery, ['']);
+  assert.ok(String(after.prompts.gallery[0] || '').trim());
 });
 
 test('placeLocalImage 把原图追加进内图槽，不改画面内容和封面', () => {
@@ -2788,4 +2789,152 @@ test('placeLocalImage 把原图追加进内图槽，不改画面内容和封面'
   const preview = runner.previewImage({ slot: 'gallery', index: 1 });
   assert.match(preview.dataUrl, /^data:image\/jpeg;base64,/);
   assert.equal(fs.readFileSync(path.join(postDir, 'cover-1.png')).equals(coverBytes), true);
+});
+
+test('setGalleryCount 减张再加回，图、画面和勾选都还在', async () => {
+  const root = tempDir();
+  const promptsDir = path.join(root, 'prompts');
+  writePrompts(promptsDir);
+  const runner = createRunner({
+    postsDir: path.join(root, 'posts'),
+    promptsDir,
+    random: firstPick,
+    complete: async (prompt) => responseFor(prompt, 2),
+    generateImage: async ({ outputPath }) => {
+      fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+      fs.writeFileSync(outputPath, 'png');
+    },
+  });
+  await runner.generateDraft(draftArgs({ galleryCount: 2 }));
+  await untilIdle(runner);
+  await stampAndDraw(runner, { slot: 'gallery', index: 1 });
+  await stampAndDraw(runner, { slot: 'gallery', index: 2 });
+  const before = runner.loadLatest();
+  const second = before.images.gallery[1];
+  const secondPrompt = before.prompts.gallery[1];
+  const secondPick = before.picks.gallery[1];
+  assert.equal(second.status, '成功');
+  assert.ok(second.path);
+
+  const hidden = runner.setGalleryCount({ galleryCount: 1 });
+  assert.equal(hidden.ok, true);
+  assert.equal(hidden.galleryCount, 1);
+  assert.equal(hidden.images.gallery[1].path, second.path);
+  assert.equal(hidden.prompts.gallery[1], secondPrompt);
+  assert.deepEqual(hidden.picks.gallery[1], secondPick);
+  assert.equal(hidden.prompts.stale, false);
+
+  const restored = runner.setGalleryCount({ galleryCount: 2 });
+  assert.equal(restored.ok, true);
+  assert.equal(restored.galleryCount, 2);
+  assert.equal(restored.images.gallery[1].path, second.path);
+  assert.deepEqual(restored.images.gallery[1].versions, second.versions);
+  assert.equal(restored.prompts.gallery[1], secondPrompt);
+  assert.deepEqual(restored.picks.gallery[1], secondPick);
+
+  const added = runner.setGalleryCount({ galleryCount: 3 });
+  assert.equal(added.ok, true);
+  assert.equal(added.galleryCount, 3);
+  assert.equal(added.images.gallery[2].status, '空');
+  assert.equal(String(added.prompts.gallery[2] || '').trim(), '');
+  assert.equal(added.draft.title, before.draft.title);
+  assert.equal(added.draft.body, before.draft.body);
+});
+
+test('setGalleryCount 在生图进行中拒绝且张数不变', async () => {
+  const root = tempDir();
+  const promptsDir = path.join(root, 'prompts');
+  writePrompts(promptsDir);
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const runner = createRunner({
+    postsDir: path.join(root, 'posts'),
+    promptsDir,
+    random: firstPick,
+    complete: async (prompt) => responseFor(prompt, 1),
+    generateImage: async ({ outputPath }) => {
+      await gate;
+      fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+      fs.writeFileSync(outputPath, 'png');
+    },
+  });
+  await runner.generateDraft(draftArgs({ galleryCount: 1 }));
+  await untilIdle(runner);
+  const started = await runner.generateImages({ slot: 'cover', index: 0 });
+  assert.equal(started.ok, true);
+  const refused = runner.setGalleryCount({ galleryCount: 0 });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.message, BUSY_MESSAGE);
+  assert.equal(runner.loadLatest().galleryCount, 1);
+  release();
+  await untilIdle(runner);
+});
+
+test('减张后历史预览和发布齐图只认可见内图', async () => {
+  const root = tempDir();
+  const postsDir = path.join(root, 'posts');
+  const promptsDir = path.join(root, 'prompts');
+  writePrompts(promptsDir);
+  const runner = createRunner({
+    postsDir,
+    promptsDir,
+    random: firstPick,
+    complete: async (prompt) => responseFor(prompt, 2),
+    generateImage: async ({ outputPath }) => {
+      fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+      fs.writeFileSync(outputPath, 'png');
+    },
+  });
+  await runner.generateDraft(draftArgs({ galleryCount: 2 }));
+  await untilIdle(runner);
+  await stampAndDraw(runner, { slot: 'cover', index: 0 });
+  await stampAndDraw(runner, { slot: 'gallery', index: 1 });
+  await stampAndDraw(runner, { slot: 'gallery', index: 2 });
+  const id = runner.loadLatest().id;
+  runner.setGalleryCount({ galleryCount: 1 });
+  const detail = runner.previewHistoryPost({ id });
+  assert.equal(detail.ok, true);
+  assert.equal(detail.images.length, 2);
+  assert.equal(detail.images[0].key, 'cover');
+  assert.equal(detail.images[1].key, 'gallery-1');
+  assert.equal(detail.imagesComplete, true);
+});
+
+test('空槽刷新只补这一张画面，其它槽提示词不动', async () => {
+  const root = tempDir();
+  const promptsDir = path.join(root, 'prompts');
+  writePrompts(promptsDir);
+  const runner = createRunner({
+    postsDir: path.join(root, 'posts'),
+    promptsDir,
+    random: firstPick,
+    complete: async (prompt) => responseFor(prompt, 2),
+    generateImage: async ({ outputPath }) => {
+      fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+      fs.writeFileSync(outputPath, 'png');
+    },
+  });
+  await runner.generateDraft(draftArgs({ galleryCount: 2 }));
+  await untilIdle(runner);
+  await stampAndDraw(runner, { slot: 'gallery', index: 1 });
+  await stampAndDraw(runner, { slot: 'gallery', index: 2 });
+  const before = runner.loadLatest();
+  const firstPrompt = before.prompts.gallery[0];
+  const secondPrompt = before.prompts.gallery[1];
+  const firstPath = before.images.gallery[0].path;
+  const secondPath = before.images.gallery[1].path;
+  runner.setGalleryCount({ galleryCount: 3 });
+  const started = await runner.generateImages({ slot: 'gallery', index: 3 });
+  assert.equal(started.ok, true, started.message || '空槽应能刷新');
+  const after = await untilIdle(runner);
+  assert.equal(after.prompts.gallery[0], firstPrompt);
+  assert.equal(after.prompts.gallery[1], secondPrompt);
+  assert.ok(String(after.prompts.gallery[2] || '').trim());
+  assert.equal(after.images.gallery[0].path, firstPath);
+  assert.equal(after.images.gallery[1].path, secondPath);
+  assert.equal(after.images.gallery[2].status, '成功');
+  assert.equal(after.draft.title, before.draft.title);
+  assert.equal(after.draft.body, before.draft.body);
 });
